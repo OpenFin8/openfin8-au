@@ -129,17 +129,17 @@ environment).
   a fixture Register (the UK mock-directory pattern).
 - The e2e journey gains the CDR arrangement + dashboard flows.
 
-## 10. Open Business Questions
+## 10. Open Business Questions (resolved in v1)
 
-- Where does the consumer dashboard live: bank-owned app pages (the
-  ebank pattern), kernel RFW surfaces, or adapter-rendered pages?
-  (Leaning: RFW pages served to the bank's app.)
-- Do energy/telco sectors land as sectors on this adapter or as
-  separate binaries?
-- The Register in dev/e2e: a fixture Register until sandbox access
-  exists?
-- NPP payment initiation (consultation-stage): tracked, not
-  designed - revisit when the standards publish.
+- **Where does the consumer dashboard live?** RESOLVED: RFW pages served
+  to the bank's app (`GET /v1/dashboard/ui`) - the hosted consent screen's
+  consumer-facing variant, with the view/revoke data surface behind it.
+- **Do energy/telco sectors land as sectors or separate binaries?**
+  RESOLVED: sectors on this adapter (profile data; `banking` first).
+- **The Register in dev/e2e?** RESOLVED: a fixture Register until sandbox
+  access exists; the ceremony fails closed when it is unreachable.
+- **NPP payment initiation (consultation-stage):** tracked, not designed -
+  revisit when the standards publish.
 
 ---
 

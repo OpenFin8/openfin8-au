@@ -7,10 +7,11 @@
 # sqlx offline cache is COMMITTED (.sqlx/) — consumer builds run offline.
 # Cargo.lock is COMMITTED — reproducible pins for a binary/service repo.
 
-# Operator-supplied reference copies of the upstream OBL swagger
-# files (optional - the Open Banking Standard is MIT Open Licensed,
-# so this repository MAY vendor spec paths in its published spec;
+# Operator-supplied reference copies of the upstream CDR swagger
+# definitions (optional - the Consumer Data Right standards are MIT Open
+# Licensed, so this repository MAY vendor spec paths in its published spec;
 # the upstream YAML bundles themselves stay local-only to avoid
-# drifting from the published standard). See DESIGN.md §7.
+# drifting from the published standard). See DESIGN.md §6 and
+# specs/README.md.
 /specs/*
 !/specs/README.md

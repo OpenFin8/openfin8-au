@@ -86,20 +86,42 @@ family over bank8:Payments (the same one-executor model).
 
 ## 5. Registration & Configuration
 
-- `service-registration.json`: service type `openfin8:au`; Shield
+- `service-registration.json`: service type `openfin8:au` with the
+  software-product cert/key secret references as `extra_env`; Shield
   gates `openfin8:au:*`.
-- Env: `OPENFIN8_AU_PORT`, `OPENFIN8_AU_DATABASE_URL`,
-  `OPENFIN8_AU_BASE_URL`, `OPENFIN8_AU_VERSION` (the CDR standards
-  version line), `OPENFIN8_AU_REGISTER_URL` (the CDR Register),
-  the software-product cert/key references, the served sector list
-  (banking first). Per-env overrides via `sys.services.config`.
+- `catalog.json`: the `openfin8:au` -> `openfin8-au` binary mapping with
+  `OPENFIN8_AU_DATABASE_URL`.
+- Env: `OPENFIN8_AU_PORT`, `OPENFIN8_AU_DATABASE_URL` (database
+  `openfin8`, schema `openfin8_au`), `OPENFIN8_AU_VERSION` (the CDR
+  standards version line, default `1.36.0`), `OPENFIN8_AU_REGISTER_URL`
+  (the CDR Register, default `https://api.cdr.gov.au`),
+  `OPENFIN8_AU_DATA_HOLDER_BRAND_ID` (the PPID pairing's data-holder
+  half), and the software-product cert/key references
+  (`OPENFIN8_AU_SOFTWARE_PRODUCT_CERT_REF` / `_KEY_REF`). Per-env
+  overrides via `sys.services.config`.
+- Workloads minted best-effort at boot: `openfin8-au-ledger` (the banking
+  reads) and `openfin8-au-register` (the CDR Register client). A missing
+  transport degrades loudly at the handler gate (`503`), never silently.
+- The 90-day sweep is declared as the `au-reauthorisation-expiry` cron
+  schedule targeting `POST /v1/internal/sweep/reauthorisation`; it moves
+  `active` -> `expired` arrangements whose `reauth_due_at` has elapsed and
+  writes the `expired` CX notice.
 
 ## 6. Spec Publication
 
 **Vendored**: the CDR standards are published under the **MIT Open
 Licence** (Data61/DSB). This adapter MAY carry the CDR resource
-paths with the copyright notice preserved. The drift guard asserts
-the notice and the `/cds-au/v{maj}/{sector}/...` path shape.
+paths with the copyright notice preserved. `src/openapi.rs` carries the
+notice as `CDR_OPEN_LICENCE_NOTICE` and composes the spec's info
+description from it. Two drift guards enforce the policy:
+
+- `tests/openapi_publication.rs` - the notice is present, every path is a
+  CDR path (`/cds-au/v{maj}/{sector|common}/...`), a CDR root-level path
+  (`/cdrArrangement`), or an OpenFin8-owned `/v1/*` path; no `/fdx/` or
+  `/open-banking/` leak; the operation floor; the spec version matches the
+  crate.
+- `tests/openapi_drift.rs` - the served `route_table()` and the published
+  spec agree in BOTH directions.
 
 ## 7. Invariants
 
@@ -109,20 +131,46 @@ the notice and the `/cds-au/v{maj}/{sector}/...` path shape.
   reauthorisation never extends silently (expiry drives the state);
   the LoA claim is recorded on the consent and enforced at
   reauthorisation; PPID linkage never leaks raw identifiers.
+- **Revocation is one record, two doors**: `POST /cdrArrangement` (the
+  ADR path) and `POST /v1/dashboard/revoke` (the consumer path) both call
+  `arrangement::revoke_arrangement` and land on the same terminal row -
+  there is no second revocation bookkeeping to drift.
+- **The chokepoint re-checks the clock**: `require_active_arrangement`
+  refuses a still-`active` row whose `reauth_due_at` has elapsed, so the
+  sweep is a consistency pass, not the only enforcement.
 
-## 8. Open Questions
+## 7.1 Module map (the implementation)
 
-- The consumer dashboard obligation: is it a bank8-ebank page
-  (bank-owned UX), a kernel RFW surface, or an adapter-rendered
-  page? Leaning: RFW pages served to the bank's app (the hosted
-  consent-screen pattern, consumer-facing variant).
-- Do the non-bank-lending (integrated) + energy sectors land as
-  sectors on this adapter (the sector dimension is profile data)
-  or as separate adapter binaries per sector?
-- The Register in dev/e2e: the UK mock-directory fixture pattern
-  (a fixture Register + JWKS) until sandbox access exists?
-- NPP payment initiation (consultation-stage): tracked, not
-  designed - revisit when the standards publish.
+| Module | Responsibility |
+|---|---|
+| `profile.rs` | the AU `Profile` value (the kernel ships no `australia()` constructor) |
+| `arrangement.rs` | the sharing-arrangement model, state machine, chokepoint, revocation, the 90-day sweep, the `AppState` |
+| `ceremony.rs` | the CDR Register verdict (fail-closed), Levels of Assurance (never downgrade), PPID derivation, PAR/PKCE validation, mTLS verdict |
+| `envelope.rs` | the `{data, links, meta}` envelope, the `urn:au-cds:error:` model, `x-v`/`x-min-v` negotiation, `x-fapi-interaction-id` echo, pagination |
+| `banking.rs` | the banking + common data plane behind the chokepoint (Ledger proxy) |
+| `dashboard.rs` | the CX-mandated consent dashboard (RFW), the 90-day notices, discovery outages |
+| `router.rs` | the `route_table()` single source + `mount_table()` + state build |
+| `registration.rs` | the self-registration data (role, scopes, policies, migrations, schedule, M2M grants) |
+| `openapi.rs` | the vendored published spec |
+
+## 8. Open Questions (resolved in v1)
+
+- **The consumer dashboard obligation - RESOLVED**: delivered as RFW
+  pages served to the bank's app (`GET /v1/dashboard/ui`), the
+  hosted-consent-screen pattern's consumer-facing variant. The
+  view/revoke data surface is `/v1/dashboard/arrangements` and
+  `/v1/dashboard/revoke`; the mandated CX wording lives in
+  `src/dashboard.rs` as constants so it cannot drift from the page.
+- **Non-bank-lending (integrated) + energy sectors - RESOLVED**: the
+  sector is profile data on ONE adapter (`arrangements.sector`, the
+  `SECTORS` vocabulary) - energy/telco land without a new binary.
+- **The Register in dev/e2e - RESOLVED**: a fixture Register
+  (`OPENFIN8_AU_REGISTER_URL` pointed at it) stands in until sandbox
+  access exists; the ceremony's Register resolution fails closed
+  (`503`) when the Register is unreachable.
+- **NPP payment initiation (consultation-stage)**: still tracked, not
+  designed - revisit when the standards publish. CDR banking stays
+  data-plane only in v1.
 
 ---
 

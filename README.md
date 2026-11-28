@@ -20,6 +20,29 @@ banking has no payment initiation in the current standards.
 covers the CDR wire, the arrangement model, the dashboard
 obligations, and the Register integration.
 
+## Served surface
+
+| Family | Routes |
+|---|---|
+| Sharing arrangement | `POST /cds-au/v1/arrangements`, `GET /cds-au/v1/arrangements/{arrangementId}`, `POST /cdrArrangement` |
+| Banking data plane | `GET /cds-au/v1/banking/accounts[/{accountId}[/balance\|/{resource}]]`, `GET /cds-au/v1/banking/products` |
+| Common | `GET /cds-au/v1/common/customer[/detail]` |
+| Discovery (public) | `GET /cds-au/v1/discovery/outages` |
+| Consumer dashboard | `GET /v1/dashboard/ui`, `/arrangements`, `/notices`, `POST /v1/dashboard/revoke` |
+| Internal | `POST /v1/internal/sweep/reauthorisation` (the 90-day sweep) |
+
+Every data read passes the arrangement chokepoint (valid, `active`,
+within the 90-day reauthorisation window, permission-covered) with the CDR
+`{data, links, meta}` envelope and the `urn:au-cds:error:` error model.
+Revocation - whether through `POST /cdrArrangement` or the dashboard -
+stops serving on the very next call.
+
+**Modules**: `profile` (the AU `Profile` value), `arrangement` (the
+sharing-arrangement model + state), `ceremony` (Register, LoA, PPID,
+PAR/PKCE/mTLS), `envelope` (the CDR envelope + errors + `x-v` versioning),
+`banking` (the data plane), `dashboard` (the CX obligations + discovery),
+`router`, `registration`, `openapi`.
+
 - [Architecture (DDD)](https://github.com/OpenFin8/openfin8-au/blob/main/DESIGN.md)
 - [Business (BRD)](https://github.com/OpenFin8/openfin8-au/blob/main/BUSINESS.md)
 - [Spec references](https://github.com/OpenFin8/openfin8-au/blob/main/specs/README.md)

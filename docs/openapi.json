@@ -2,18 +2,986 @@
   "openapi": "3.1.0",
   "info": {
     "title": "openfin8-au",
-    "version": "0.1.0",
-    "description": "Sentin8 OpenFin8:AU - Australian open finance (the Consumer Data Right: banking-sector data holder, sharing arrangements, consent dashboard obligations). The CDR standards are published under the MIT Open Licence; resource paths carried with the notice preserved."
+    "description": "Sentin8 OpenFin8:AU - Australian open finance (the Consumer Data Right: the banking-sector data holder, sharing arrangements, the consent dashboard obligations). The CDR standards are published by the Data Standards Body (Data61) under the MIT Open Licence (https://github.com/ConsumerDataStandardsAustralia/standards); resource paths here derive from them with the copyright notice preserved.",
+    "license": {
+      "name": "MIT OR Apache-2.0",
+      "identifier": "MIT OR Apache-2.0"
+    },
+    "version": "1.0.0"
   },
   "paths": {
-    "/v1/health": {
-      "get": {
+    "/cdrArrangement": {
+      "post": {
+        "tags": [
+          "arrangements"
+        ],
+        "summary": "`POST /cdrArrangement` - the ADR-initiated revocation (the CDR\nstandards' arrangement-revocation endpoint, root-level outside the\nversioned base). Lands on the SAME terminal record as the consumer\ndashboard action.",
+        "operationId": "revoke_cdr_arrangement",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeArrangementRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "The arrangement revoked"
+          },
+          "404": {
+            "description": "Unknown arrangement id"
+          },
+          "409": {
+            "description": "The arrangement is already terminal"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/arrangements": {
+      "post": {
+        "tags": [
+          "arrangements"
+        ],
+        "summary": "`POST /cds-au/v1/arrangements` - stage the arrangement intent.",
+        "operationId": "create_arrangement",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageArrangementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The staged arrangement (awaiting_authorization)"
+          },
+          "400": {
+            "description": "Field / permission errors"
+          },
+          "401": {
+            "description": "The CDR Register does not vouch for the caller"
+          },
+          "503": {
+            "description": "The CDR Register is unreachable (fail-closed)"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/arrangements/{arrangementId}": {
+      "get": {
+        "tags": [
+          "arrangements"
+        ],
+        "summary": "`GET /cds-au/v1/arrangements/{arrangementId}` - read the arrangement.",
+        "operationId": "get_arrangement",
+        "responses": {
+          "200": {
+            "description": "The arrangement document"
+          },
+          "404": {
+            "description": "Unknown arrangement id"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/accounts": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/accounts` - the consented account list.",
+        "operationId": "get_accounts",
+        "parameters": [
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR arrangement id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "The page number (default 1)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page-size",
+            "in": "query",
+            "description": "The page size (default 25)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped account list"
+          },
+          "403": {
+            "description": "The arrangement chokepoint verdict"
+          },
+          "404": {
+            "description": "Unknown arrangement id"
+          },
+          "503": {
+            "description": "Ledger proxy transport absent"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/accounts/{accountId}": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/accounts/{accountId}` - one account's detail.",
+        "operationId": "get_account_detail",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "The account id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR arrangement id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped account document"
+          },
+          "403": {
+            "description": "The arrangement chokepoint verdict"
+          },
+          "404": {
+            "description": "Unknown arrangement id / account"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/accounts/{accountId}/balance": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/accounts/{accountId}/balance` - the account\nbalance.",
+        "operationId": "get_balance",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "The account id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR arrangement id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped balance document"
+          },
+          "403": {
+            "description": "The arrangement chokepoint verdict"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/accounts/{accountId}/{resource}": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/accounts/{accountId}/{resource}` - the per-account\nsub-resource reads (transactions, direct-debits, payees,\nscheduled-payments).",
+        "operationId": "get_account_subresource",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "The account id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "path",
+            "description": "transactions | direct-debits | payees | scheduled-payments",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR arrangement id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped sub-resource list"
+          },
+          "403": {
+            "description": "The arrangement chokepoint verdict"
+          },
+          "404": {
+            "description": "The resource is defined but not implemented"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/products": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/products` - the product reference data (the\nproduct catalog; arrangement-scoped like every other read in this\ndeployment).",
+        "operationId": "get_products",
+        "parameters": [
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR arrangement id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "The page number",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page-size",
+            "in": "query",
+            "description": "The page size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped product list"
+          },
+          "403": {
+            "description": "The arrangement chokepoint verdict"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/common/customer": {
+      "get": {
+        "tags": [
+          "common"
+        ],
+        "summary": "`GET /cds-au/v1/common/customer` - the customer's basic identity (the\nPPID-bearing surface; the raw identifier never crosses).",
+        "operationId": "get_customer",
+        "parameters": [
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR arrangement id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped customer document"
+          },
+          "403": {
+            "description": "The arrangement chokepoint verdict"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/common/customer/detail": {
+      "get": {
+        "tags": [
+          "common"
+        ],
+        "summary": "`GET /cds-au/v1/common/customer/detail` - the customer's detailed\nidentity (the higher-permission surface).",
+        "operationId": "get_customer_detail",
+        "parameters": [
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR arrangement id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped customer-detail document"
+          },
+          "403": {
+            "description": "The arrangement chokepoint verdict"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/discovery/outages": {
+      "get": {
+        "tags": [
+          "discovery"
+        ],
+        "summary": "`GET /cds-au/v1/discovery/outages` - the outage schedule (unauthenticated\nper the CDR standards; discovery is public).",
+        "operationId": "discovery_outages",
+        "responses": {
+          "200": {
+            "description": "The outage schedule (public discovery surface)"
+          }
+        }
+      }
+    },
+    "/v1/dashboard/arrangements": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "`GET /v1/dashboard/arrangements` - the consumer's arrangements (the\ndashboard's view surface).",
+        "operationId": "dashboard_arrangements",
+        "responses": {
+          "200": {
+            "description": "The consumer's arrangements"
+          },
+          "401": {
+            "description": "Not authenticated"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/dashboard/notices": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "`GET /v1/dashboard/notices` - the consumer's outstanding notices (the\n90-day / expired ledger).",
+        "operationId": "dashboard_notices",
+        "responses": {
+          "200": {
+            "description": "The consumer's notices"
+          },
+          "401": {
+            "description": "Not authenticated"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/dashboard/revoke": {
+      "post": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "`POST /v1/dashboard/revoke` - the consumer's dashboard revocation (the\nCX obligation's action). Lands on the SAME terminal record as the ADR's\n`POST /cdrArrangement`.",
+        "operationId": "dashboard_revoke",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardRevokeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The arrangement revoked"
+          },
+          "403": {
+            "description": "The arrangement does not belong to this consumer"
+          },
+          "404": {
+            "description": "Unknown arrangement id"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/dashboard/ui": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "`GET /v1/dashboard/ui` - the RFW dashboard definition.",
+        "operationId": "dashboard_ui",
+        "responses": {
+          "200": {
+            "description": "The RFW dashboard definition (the CX-mandated consent dashboard)"
+          },
+          "401": {
+            "description": "Not authenticated"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/internal/sweep/reauthorisation": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "`POST /v1/internal/sweep/reauthorisation` - the 90-day expiry sweep (the\ncron proxy-calls this on the declared schedule).",
+        "operationId": "sweep_reauthorisation",
+        "responses": {
+          "204": {
+            "description": "The expired arrangements moved to `expired` (no content)"
+          }
+        },
+        "security": []
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ArrangementResponse": {
+        "type": "object",
+        "description": "The CDR arrangement document (the wire shape).",
+        "required": [
+          "arrangementId",
+          "creationDateTime",
+          "status",
+          "statusUpdateDateTime",
+          "permissions",
+          "sector",
+          "sharingDurationDays",
+          "loa"
+        ],
+        "properties": {
+          "arrangementId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The CDR Arrangement ID (the ADR's join key at the data calls)."
+          },
+          "creationDateTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The creation timestamp."
+          },
+          "expiryDateTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The arrangement's own expiry (present once authorised)."
+          },
+          "loa": {
+            "type": "string",
+            "description": "The claimed Level of Assurance."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The CDR permissions granted."
+          },
+          "ppid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pairwise pseudonymous identifier (present once authorised)."
+          },
+          "reauthorisationDueDateTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The 90-day reauthorisation deadline (present once authorised)."
+          },
+          "sector": {
+            "type": "string",
+            "description": "The sector."
+          },
+          "sharingDurationDays": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The sharing duration in days."
+          },
+          "status": {
+            "type": "string",
+            "description": "The arrangement status (the CDR lifecycle spelling)."
+          },
+          "statusUpdateDateTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The status-update timestamp."
+          }
+        }
+      },
+      "CdrError": {
+        "type": "object",
+        "description": "One CDR error (`errors[*]`).",
+        "required": [
+          "code",
+          "title",
+          "detail"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The error code URN (`urn:au-cds:error:...`)."
+          },
+          "detail": {
+            "type": "string",
+            "description": "The detailed human explanation."
+          },
+          "meta": {
+            "description": "Additional error meta (present-but-empty by default)."
+          },
+          "title": {
+            "type": "string",
+            "description": "The short human title."
+          }
+        }
+      },
+      "CdrErrorResponse": {
+        "type": "object",
+        "description": "The CDR error response shape - the adapter's error renderer.",
+        "required": [
+          "errors"
+        ],
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CdrError"
+            },
+            "description": "The errors array (at least one item)."
+          }
+        }
+      },
+      "DashboardArrangement": {
+        "type": "object",
+        "description": "One dashboard row: an arrangement the consumer may view/revoke.",
+        "required": [
+          "arrangementId",
+          "recipientName",
+          "status",
+          "permissions",
+          "canRevoke",
+          "needsReauthorisation"
+        ],
+        "properties": {
+          "arrangementId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The CDR Arrangement ID."
+          },
+          "canRevoke": {
+            "type": "boolean",
+            "description": "Whether the consumer can revoke right now (active only)."
+          },
+          "needsReauthorisation": {
+            "type": "boolean",
+            "description": "Whether the consumer should re-authorise now (due soon / expired)."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The CDR permissions granted (the dashboard renders the scope list)."
+          },
+          "reauthorisationDueDateTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The 90-day reauthorisation deadline."
+          },
+          "recipientName": {
+            "type": "string",
+            "description": "The recipient brand name (the Register's display name when resolved)."
+          },
+          "status": {
+            "type": "string",
+            "description": "The arrangement status (the CDR lifecycle spelling)."
+          }
+        }
+      },
+      "DashboardNotice": {
+        "type": "object",
+        "description": "One notice row (the 90-day / expired CX obligation ledger).",
+        "required": [
+          "arrangementId",
+          "kind",
+          "message",
+          "dueDateTime",
+          "delivered"
+        ],
+        "properties": {
+          "arrangementId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The arrangement the notice concerns."
+          },
+          "delivered": {
+            "type": "boolean",
+            "description": "Whether the notice was delivered to the consumer."
+          },
+          "dueDateTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the notice became due."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`ninety_day` | `expired`."
+          },
+          "message": {
+            "type": "string",
+            "description": "The notice text (the mandated CX wording)."
+          }
+        }
+      },
+      "DashboardRevokeRequest": {
+        "type": "object",
+        "description": "`POST /v1/dashboard/revoke` request body (the consumer's dashboard\naction).",
+        "required": [
+          "arrangementId"
+        ],
+        "properties": {
+          "arrangementId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The CDR Arrangement ID to revoke."
+          }
+        }
+      },
+      "OutageDocument": {
+        "type": "object",
+        "description": "One outage document (the CDR discovery `GET /discovery/outages` item).",
+        "required": [
+          "endpoint",
+          "isPartial",
+          "expectedStart"
+        ],
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "description": "The affected endpoint family."
+          },
+          "expectedEnd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The expected end (absent when open-ended)."
+          },
+          "expectedStart": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The expected start."
+          },
+          "explanation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The human explanation."
+          },
+          "isPartial": {
+            "type": "boolean",
+            "description": "Whether the outage is partial."
+          }
+        }
+      },
+      "PushAuthorizationRequest": {
+        "type": "object",
+        "description": "The PAR request the ADR pushes to the data holder's authorisation\nendpoint (the CDR security profile). The arrangement intent id binds the\nPAR to the arrangement (the token's join key).",
+        "required": [
+          "aud",
+          "response_type",
+          "redirect_uri",
+          "code_challenge",
+          "code_challenge_method",
+          "client_id",
+          "cdr_arrangement_id",
+          "loa",
+          "nonce"
+        ],
+        "properties": {
+          "aud": {
+            "type": "string",
+            "description": "The AS issuer (the `aud`)."
+          },
+          "cdr_arrangement_id": {
+            "type": "string",
+            "description": "**The arrangement binding**: the CDR Arrangement ID this\nauthorisation is for (the issued token binds to it)."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The client id (the software product's registered client)."
+          },
+          "code_challenge": {
+            "type": "string",
+            "description": "The PKCE challenge (S256 - mandatory)."
+          },
+          "code_challenge_method": {
+            "type": "string",
+            "description": "The PKCE challenge method (`S256`)."
+          },
+          "loa": {
+            "type": "string",
+            "description": "The claimed Level of Assurance the ceremony must meet."
+          },
+          "nonce": {
+            "type": "string",
+            "description": "The nonce (the id_token echoes it)."
+          },
+          "redirect_uri": {
+            "type": "string",
+            "description": "The redirect URI (the ADR's callback)."
+          },
+          "response_type": {
+            "type": "string",
+            "description": "The response type (the CDR security profile: `code` only)."
+          }
+        }
+      },
+      "RegisterBrand": {
+        "type": "object",
+        "description": "A CDR Register data-holder / data-recipient brand entry (the trust\nanchor's record - the subset this adapter consumes).",
+        "required": [
+          "brandId"
+        ],
+        "properties": {
+          "accreditationNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ACCC accreditation number (the trust verdict's provenance)."
+          },
+          "brandId": {
+            "type": "string",
+            "description": "The Register brand id (the PPID pairing's recipient half)."
+          },
+          "brandName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The brand's display name."
+          },
+          "legalEntityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The legal entity id that owns the brand."
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Register's status for the brand (`ACTIVE` / `SUSPENDED` /\n`REVOKED`)."
+          }
+        }
+      },
+      "RevokeArrangementRequest": {
+        "type": "object",
+        "description": "`POST /cds-au/v1/cdrArrangement` request body (the ADR-initiated\nrevocation). The body carries the CDR Arrangement ID + an optional\nreason.",
+        "required": [
+          "arrangementId"
+        ],
+        "properties": {
+          "arrangementId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The CDR Arrangement ID to revoke."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The revocation reason (the CDR reason vocabulary, free-form here)."
+          }
+        }
+      },
+      "RevokeArrangementResponse": {
+        "type": "object",
+        "description": "`POST /cds-au/v1/cdrArrangement` response (the revocation confirmation).",
+        "required": [
+          "arrangementId",
+          "status",
+          "revokedAt"
+        ],
+        "properties": {
+          "arrangementId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The arrangement id."
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The revocation timestamp."
+          },
+          "status": {
+            "type": "string",
+            "description": "The terminal state."
+          }
+        }
+      },
+      "SoftwareProductIdentity": {
+        "type": "object",
+        "description": "The software-product certificate identity resolved from the TLS\nhandshake (the CDR security profile's client authentication). There is\nno client secret - the certificate IS the identity.",
+        "required": [
+          "software_product_id",
+          "brand_id",
+          "thumbprint"
+        ],
+        "properties": {
+          "brand_id": {
+            "type": "string",
+            "description": "The Register brand id the product belongs to."
+          },
+          "software_product_id": {
+            "type": "string",
+            "description": "The Register software product id (the certificate's subject key)."
+          },
+          "thumbprint": {
+            "type": "string",
+            "description": "The certificate thumbprint (the audit identity)."
+          }
+        }
+      },
+      "StageArrangementRequest": {
+        "type": "object",
+        "description": "`POST /cds-au/v1/arrangements` request body (the ADR stages an\narrangement intent): the permissions + duration + claimed LoA.",
+        "properties": {
+          "loa": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The claimed Level of Assurance (`loa2`/`loa3`/`loa4`)."
+          },
+          "meta": {
+            "description": "Free-form intent metadata (carried verbatim, never interpreted)."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The CDR permissions requested (the data clusters)."
+          },
+          "recipient_brand_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Register brand id the software product belongs to."
+          },
+          "sector": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The sector (`banking` by default)."
+          },
+          "sharing_duration_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The sharing duration in days (the CDR maximum is 12 months; 90 is the\nreauthorisation cadence)."
+          },
+          "software_product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Register software product id staging the intent."
           }
         }
       }
     }
-  }
+  },
+  "security": []
 }

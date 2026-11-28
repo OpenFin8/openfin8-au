@@ -10,7 +10,7 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/OpenFin8/openfin8-au"
 rust-version = "1.85"
-description = "Sentin8 OpenFin8:AU - UK open banking: the OBL Read/Write API ASPSP surface (FAPI 1 Advanced, intent-based consents, JWS signing)."
+description = "Sentin8 OpenFin8:AU - Australian open finance: the Consumer Data Right (CDR) banking-sector data holder, sharing arrangements with the 90-day reauthorisation rule, the CDR Register ceremony, and the consent dashboard obligations."
 
 [[bin]]
 name = "openfin8-au"

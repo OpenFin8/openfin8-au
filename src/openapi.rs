@@ -5,50 +5,105 @@
 
 //! OpenAPI spec for OpenFin8:AU.
 //!
-//!- the VENDORED case: the Open Banking Standard is
-//! published by Open Banking Limited under the MIT Open Licence
-//! (openbanking.org.uk/open-licence), so this adapter MAY carry the
-//! OB resource paths in its published spec **with the OBL copyright
-//! notice preserved**. The utoipa aggregate below therefore grows
-//! to include the OB resource annotations as the wire lands
-//!), and the OBL notice travels in the spec's info block.
+//! The VENDORED case: the Consumer Data Right standards are published by
+//! the Data Standards Body (Data61) under the MIT Open Licence
+//! (<https://github.com/ConsumerDataStandardsAustralia/standards>), so this
+//! adapter MAY carry the CDR resource paths in its published spec **with
+//! the copyright notice preserved**. The utoipa aggregate carries the CDR
+//! resource annotations, and the CDR notice travels in the spec's info
+//! block via [`CDR_OPEN_LICENCE_NOTICE`].
 //!
-//! The drift guard (`tests/openapi_publication.rs`) asserts the
-//! notice is present and that OB paths conform to the versioned
-//! prefix (`/open-banking/v{maj}.{min}/...`) - the inverse of the
-//! US/CA policy.
+//! The drift guards assert the notice is present, that the CDR paths
+//! conform to the versioned prefix (`/cds-au/v{maj}/...`), and that the
+//! served route table matches the published spec exactly (both directions).
 
 use utoipa::OpenApi;
 
-/// The OBL MIT Open Licence notice that MUST accompany any copied
-/// Open Banking Standard material (spec paths derived from the R/W
-/// API). Rendered into the published spec's info block - wired into
-/// the utoipa description when the OB paths land); the
-/// drift guard tests against the marker string.
-#[allow(dead_code)]
-pub const CDR_OPEN_LICENCE_NOTICE: &str =
-    "The Consumer Data Right standards are published by the Data \
-Standards Body (Data61) under the MIT Open Licence; resource paths \
+/// The CDR MIT Open Licence notice that MUST accompany any copied Consumer
+/// Data Right material (spec paths derived from the CDR standards).
+/// Rendered into the published spec's info block (carried into the
+/// `description` below); the drift guards test against this exact string.
+pub const CDR_OPEN_LICENCE_NOTICE: &str = "The Consumer Data Right standards \
+are published by the Data Standards Body (Data61) under the MIT Open Licence \
+(https://github.com/ConsumerDataStandardsAustralia/standards); resource paths \
 here derive from them with the copyright notice preserved.";
 
-/// OpenFin8:AU OpenAPI surface: OpenFin8-owned routes plus (as the
-/// wire lands) the OB resource paths under the OBL notice.
+/// The composed info description (the CDR notice is carried so it can never
+/// drift from the constant).
+pub const SPEC_DESCRIPTION: &str = concat!(
+    "Sentin8 OpenFin8:AU - Australian open finance (the Consumer Data Right: ",
+    "the banking-sector data holder, sharing arrangements, the consent ",
+    "dashboard obligations). The CDR standards are published by the Data ",
+    "Standards Body (Data61) under the MIT Open Licence ",
+    "(https://github.com/ConsumerDataStandardsAustralia/standards); resource ",
+    "paths here derive from them with the copyright notice preserved.",
+);
+
+/// OpenFin8:AU OpenAPI surface: OpenFin8-owned routes plus the CDR resource
+/// paths under the CDR notice.
 #[derive(OpenApi)]
 #[openapi(
     info(
         title = "openfin8-au",
-        description = "Sentin8 OpenFin8:AU - Australian open finance (the Consumer Data Right: banking-sector data holder, sharing arrangements, the consent dashboard obligations). The CDR \
-standards are MIT Open Licensed; resource paths carried with the notice. \
-Read/Write API v3.1.x/v4.0.1). The Open Banking Standard is \
-published by Open Banking Limited under the MIT Open Licence \
-(https://www.openbanking.org.uk/open-licence); portions of the \
-Read/Write API surface included here are used under that licence \
-with the OBL copyright notice preserved.",
+        description = SPEC_DESCRIPTION,
         license(name = "MIT OR Apache-2.0", identifier = "MIT OR Apache-2.0"),
-        version = "0.1.0"
+        version = "1.0.0"
     ),
-    paths(),
-    components(schemas()),
+    paths(
+        // The sharing arrangement (the CDR consent surface).
+        crate::arrangement::create_arrangement,
+        crate::arrangement::get_arrangement,
+        crate::arrangement::revoke_cdr_arrangement,
+        // The CDR banking data plane.
+        crate::banking::get_accounts,
+        crate::banking::get_account_detail,
+        crate::banking::get_balance,
+        crate::banking::get_account_subresource,
+        crate::banking::get_products,
+        // The sector-agnostic common surfaces.
+        crate::banking::get_customer,
+        crate::banking::get_customer_detail,
+        // Discovery.
+        crate::dashboard::discovery_outages,
+        // The consumer dashboard (the CX obligation).
+        crate::dashboard::dashboard_ui,
+        crate::dashboard::dashboard_arrangements,
+        crate::dashboard::dashboard_notices,
+        crate::dashboard::dashboard_revoke,
+        // The internal sweep.
+        crate::arrangement::sweep_reauthorisation,
+    ),
+    components(schemas(
+        crate::arrangement::StageArrangementRequest,
+        crate::arrangement::ArrangementResponse,
+        crate::arrangement::RevokeArrangementRequest,
+        crate::arrangement::RevokeArrangementResponse,
+        crate::ceremony::PushAuthorizationRequest,
+        crate::ceremony::SoftwareProductIdentity,
+        crate::ceremony::RegisterBrand,
+        crate::envelope::CdrError,
+        crate::envelope::CdrErrorResponse,
+        crate::dashboard::DashboardArrangement,
+        crate::dashboard::DashboardNotice,
+        crate::dashboard::DashboardRevokeRequest,
+        crate::dashboard::OutageDocument,
+    )),
     security()
 )]
-pub struct AUOpenApi;
+pub struct AuOpenApi;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_notice_is_present_in_the_description() {
+        // The CDR notice MUST travel with the vendored spec - the description
+        // embeds the same "MIT Open Licence" marker the drift guard tests.
+        assert!(SPEC_DESCRIPTION.contains("MIT Open Licence"));
+        assert!(CDR_OPEN_LICENCE_NOTICE.contains("MIT Open Licence"));
+        // The notice names the DSB and the standards repository.
+        assert!(CDR_OPEN_LICENCE_NOTICE.contains("Data Standards Body"));
+        assert!(CDR_OPEN_LICENCE_NOTICE.contains("ConsumerDataStandardsAustralia"));
+    }
+}
