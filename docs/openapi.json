@@ -477,11 +477,11 @@
         "tags": [
           "dashboard"
         ],
-        "summary": "`GET /v1/dashboard/ui` - the RFW dashboard definition.",
+        "summary": "`GET /v1/dashboard/ui` - the SDUI dashboard definition.",
         "operationId": "dashboard_ui",
         "responses": {
           "200": {
-            "description": "The RFW dashboard definition (the CX-mandated consent dashboard)"
+            "description": "The SDUI dashboard definition (the CX-mandated consent dashboard)"
           },
           "401": {
             "description": "Not authenticated"

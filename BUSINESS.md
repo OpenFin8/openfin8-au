@@ -24,7 +24,7 @@ lending follow by legislation). It delivers:
 - **The consumer-experience obligations** - the data holder MUST
   host a consent dashboard (view/revoke), 90-day notifications, and
   mandated wording: binding CX standards with teeth, delivered over
-  the kernel's notification + RFW machinery.
+  the kernel's notification + SDUI machinery.
 - **CDR Register-mediated onboarding** - participants register
   legal entity → brand → software product with ACCC accreditation;
   the Register is the trust anchor.
@@ -71,7 +71,7 @@ terminal-state surface every adapter shares.
 The CX standards are binding: the data holder hosts the consent
 dashboard where consumers view and revoke every arrangement, with
 mandated wording and the 90-day notifications. Delivered as
-consumer-facing RFW pages served to the bank's app - the
+consumer-facing SDUI pages served to the bank's app - the
 hosted-consent-screen pattern, dashboard variant.
 
 ### 3.3 Identity assurance (LoA + PPID)
@@ -131,7 +131,7 @@ environment).
 
 ## 10. Open Business Questions (resolved in v1)
 
-- **Where does the consumer dashboard live?** RESOLVED: RFW pages served
+- **Where does the consumer dashboard live?** RESOLVED: SDUI pages served
   to the bank's app (`GET /v1/dashboard/ui`) - the hosted consent screen's
   consumer-facing variant, with the view/revoke data surface behind it.
 - **Do energy/telco sectors land as sectors or separate binaries?**

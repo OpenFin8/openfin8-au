@@ -11,9 +11,9 @@
 //! with mandated wording, and MUST notify the consumer ahead of the 90-day
 //! reauthorisation deadline. These obligations are delivered as:
 //!
-//! - **RFW dashboard pages** (the hosted-consent-screen pattern, dashboard
+//! - **SDUI dashboard pages** (the hosted-consent-screen pattern, dashboard
 //!   variant) served to the bank's app - `GET /v1/dashboard/ui`
-//! - **A view/revoke data surface** the RFW page drives -
+//! - **A view/revoke data surface** the SDUI page drives -
 //!   `GET /v1/dashboard/arrangements`, `POST /v1/dashboard/revoke`
 //! - **The 90-day notices ledger** - `GET /v1/dashboard/notices`
 //! - **Discovery** (unauthenticated, the CDR common surface) -
@@ -99,10 +99,10 @@ pub struct DashboardRevokeRequest {
     pub arrangement_id: Uuid,
 }
 
-/// `GET /v1/dashboard/ui` - the RFW dashboard definition (the consumer
+/// `GET /v1/dashboard/ui` - the SDUI dashboard definition (the consumer
 /// consent dashboard the CX standards mandate). Served to the bank's app and
-/// rendered by the RFW host.
-pub fn dashboard_rfw(
+/// rendered by the SDUI host.
+pub fn dashboard_sdui(
     arrangements: &[DashboardArrangement],
     notices: &[DashboardNotice],
 ) -> serde_json::Value {
@@ -255,12 +255,12 @@ async fn load_dashboard(
     Ok((arrangements, notices))
 }
 
-/// `GET /v1/dashboard/ui` - the RFW dashboard definition.
+/// `GET /v1/dashboard/ui` - the SDUI dashboard definition.
 #[utoipa::path(
     get,
     path = "/v1/dashboard/ui",
     responses(
-        (status = 200, description = "The RFW dashboard definition (the CX-mandated consent dashboard)"),
+        (status = 200, description = "The SDUI dashboard definition (the CX-mandated consent dashboard)"),
         (status = 401, description = "Not authenticated"),
     ),
     security(),
@@ -280,7 +280,7 @@ pub async fn dashboard_ui(
         )
     })?;
     let (arrangements, notices) = load_dashboard(&state, a.env_id(), customer_id).await?;
-    Ok(Json(dashboard_rfw(&arrangements, &notices)))
+    Ok(Json(dashboard_sdui(&arrangements, &notices)))
 }
 
 /// `GET /v1/dashboard/arrangements` - the consumer's arrangements (the
@@ -524,7 +524,7 @@ mod tests {
     }
 
     #[test]
-    fn the_dashboard_rfw_renders_cards_and_notices() {
+    fn the_dashboard_sdui_renders_cards_and_notices() {
         let arr = DashboardArrangement {
             arrangement_id: Uuid::new_v4(),
             recipient_name: "Acme Fintech".into(),
@@ -541,13 +541,13 @@ mod tests {
             due_at: chrono::Utc::now(),
             delivered: false,
         };
-        let rfw = dashboard_rfw(&[arr], &[notice]);
-        assert_eq!(rfw["page"]["title"], CX_DASHBOARD_TITLE);
+        let sdui = dashboard_sdui(&[arr], &[notice]);
+        assert_eq!(sdui["page"]["title"], CX_DASHBOARD_TITLE);
         // The card carries the revoke action.
-        let cards = &rfw["widgets"][1]["children"];
+        let cards = &sdui["widgets"][1]["children"];
         assert_eq!(cards[0]["title"], "Acme Fintech");
         assert_eq!(cards[0]["actions"][0]["label"], CX_REVOKE_LABEL);
         // The notice banner is rendered.
-        assert_eq!(rfw["widgets"][0]["children"][0]["kind"], "ninety_day");
+        assert_eq!(sdui["widgets"][0]["children"][0]["kind"], "ninety_day");
     }
 }

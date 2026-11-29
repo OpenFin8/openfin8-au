@@ -45,7 +45,7 @@ adapter.
 | **Common** | the discovery endpoints (outages), the customer + customer-detail, the CDR arrangement endpoint (`POST /cdrArrangement` revocation) | |
 | **Energy / telco** | the sector extensions | Sector-agnostic by legislation - the adapter's sector dimension is profile data (banking first) |
 | **Consent/arrangement** | sharing-arrangement lifecycle, 90-day reauthorisation, revocation | Core's consents + `intent_payload` carry the arrangement + permission sets; the revocation endpoint maps to the kernel's revocation surface |
-| **Admin/consumer dashboard** | the data-holder dashboard obligations | The RFW admin pattern + a consumer-facing dashboard surface (ebank-style) |
+| **Admin/consumer dashboard** | the data-holder dashboard obligations | The SDUI admin pattern + a consumer-facing dashboard surface (ebank-style) |
 
 **Envelope**: CDR JSON with `_links`, the CDR error model
 (`{errors: [{code, title, detail}]}`), `x-v` versioning headers (the
@@ -74,7 +74,7 @@ CDR versioning contract), the rate-limit headers, and the
 endpoint and the dashboard action both land here) /
 `expired` (the 90-day reauthorisation window elapsing maps to a
 reauthorisation-required state). The CX obligations (notifications,
-dashboard wording) are notification-worker + RFW content per the
+dashboard wording) are notification-worker + SDUI content per the
 CX standards.
 
 ## 4. Money Movement
@@ -148,14 +148,14 @@ description from it. Two drift guards enforce the policy:
 | `ceremony.rs` | the CDR Register verdict (fail-closed), Levels of Assurance (never downgrade), PPID derivation, PAR/PKCE validation, mTLS verdict |
 | `envelope.rs` | the `{data, links, meta}` envelope, the `urn:au-cds:error:` model, `x-v`/`x-min-v` negotiation, `x-fapi-interaction-id` echo, pagination |
 | `banking.rs` | the banking + common data plane behind the chokepoint (Ledger proxy) |
-| `dashboard.rs` | the CX-mandated consent dashboard (RFW), the 90-day notices, discovery outages |
+| `dashboard.rs` | the CX-mandated consent dashboard (SDUI), the 90-day notices, discovery outages |
 | `router.rs` | the `route_table()` single source + `mount_table()` + state build |
 | `registration.rs` | the self-registration data (role, scopes, policies, migrations, schedule, M2M grants) |
 | `openapi.rs` | the vendored published spec |
 
 ## 8. Open Questions (resolved in v1)
 
-- **The consumer dashboard obligation - RESOLVED**: delivered as RFW
+- **The consumer dashboard obligation - RESOLVED**: delivered as SDUI
   pages served to the bank's app (`GET /v1/dashboard/ui`), the
   hosted-consent-screen pattern's consumer-facing variant. The
   view/revoke data surface is `/v1/dashboard/arrangements` and
