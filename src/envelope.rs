@@ -68,50 +68,86 @@ pub fn minimum_version(headers: &HeaderMap) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The response `x-v` header: the endpoint payload version this data
+/// holder responded with (CDR `components.headers.XV`, mandatory on every
+/// response).
+pub const XV_RESPONSE: HeaderName = HeaderName::from_static("x-v");
+
 /// Parse a dotted version into its numeric major segment.
 fn major_of(v: &str) -> Option<u32> {
     v.split('.').next().and_then(|m| m.parse::<u32>().ok())
 }
 
-/// The version verdict (the CDR versioning contract): the served major is
-/// compared against `x-v`/`x-min-v`. A client asking for a NEWER major
-/// than served, or demanding a minimum above the served major, fails with
-/// `406 Unsupported Version`.
-pub fn check_version(headers: &HeaderMap, served_version: &str) -> Result<(), (u16, &'static str)> {
-    let served = major_of(served_version).unwrap_or(1);
-    if let Some(req) = requested_version(headers) {
-        match major_of(&req) {
-            Some(maj) if maj == served => {}
-            Some(maj) if maj < served => {
-                // A client pinned to an older major is not served by this
-                // deployment (the CDR version negotiation has no downgrade).
-                return Err((
-                    406,
-                    "the requested endpoint version is not served by this data holder",
-                ));
-            }
-            Some(_) => {
-                return Err((
-                    406,
-                    "the requested endpoint version is newer than this data holder serves",
-                ))
-            }
+/// The version negotiation verdict, and the version the response will
+/// advertise.
+///
+/// The CDR rule (`HeaderXV`/`HeaderXMinV`): the data holder responds with
+/// the highest version it supports that sits inside `[x-min-v, x-v]`, and
+/// MUST answer `406` when nothing in the requested range is supported.
+/// `x-min-v >= x-v` is treated as if `x-min-v` were absent.
+///
+/// This deployment serves exactly one endpoint version, so the verdict is
+/// simply whether that version is inside the requested range - but the
+/// RANGE arithmetic is implemented properly, because collapsing it to a
+/// major compare is what a client with a stale pin trips over.
+pub fn negotiate_version(
+    headers: &HeaderMap,
+    served_version: &str,
+) -> Result<String, (u16, &'static str)> {
+    let served = match major_of(served_version) {
+        Some(maj) => maj,
+        None => 0,
+    };
+    let requested = match requested_version(headers) {
+        Some(v) => match major_of(&v) {
+            Some(maj) => Some(maj),
             None => return Err((400, "x-v is not a valid version string")),
-        }
-    }
-    if let Some(min) = minimum_version(headers) {
-        match major_of(&min) {
-            Some(maj) if maj <= served => {}
-            Some(_) => {
-                return Err((
-                    406,
-                    "the client's x-min-v exceeds the version this data holder serves",
-                ))
-            }
+        },
+        // `x-v` is required by the standard, but a well-formed client may
+        // still send only `x-min-v`; honour the floor rather than ignoring
+        // it (this is the case a short-circuit gets wrong).
+        None => None,
+    };
+    let minimum = match minimum_version(headers) {
+        None => None,
+        Some(v) => match major_of(&v) {
+            Some(maj) => Some(maj),
             None => return Err((400, "x-min-v is not a valid version string")),
-        }
+        },
+    };
+    // `x-min-v >= x-v` is treated as absent.
+    let minimum = match (minimum, requested) {
+        (Some(min), Some(req)) if min >= req => None,
+        (min, _) => min,
+    };
+    // The upper bound is `x-v` when present; with no `x-v` there is no
+    // ceiling, so any version at or above the floor is acceptable.
+    let lowest = minimum.unwrap_or(requested.unwrap_or(served));
+    if served < lowest || requested.map(|req| served > req).unwrap_or(false) {
+        return Err((
+            406,
+            "no endpoint version in the requested range is served by this data holder",
+        ));
     }
-    Ok(())
+    Ok(served_version.to_string())
+}
+
+/// The legacy alias for [`negotiate_version`] - kept because the conformance
+/// tests and the DESIGN.md wording reference it by name.
+pub fn check_version(headers: &HeaderMap, served_version: &str) -> Result<(), (u16, &'static str)> {
+    negotiate_version(headers, served_version).map(|_| ())
+}
+
+/// The CDR response headers every endpoint must emit: the negotiated `x-v`
+/// and the echoed/populated `x-fapi-interaction-id`. Returns a `HeaderMap`
+/// the handler attaches to its response.
+pub fn response_headers(req: &HeaderMap, served_version: &str) -> HeaderMap {
+    let mut resp = HeaderMap::new();
+    if let Ok(hv) = HeaderValue::from_str(served_version) {
+        resp.insert(XV_RESPONSE.clone(), hv);
+    }
+    inject_interaction_id(req, &mut resp);
+    resp
 }
 
 /// Echo the `x-fapi-interaction-id` back onto the response (the CDR
@@ -419,9 +455,12 @@ mod tests {
 
     #[test]
     fn the_version_negotiation() {
-        // No headers -> served.
-        assert!(check_version(&HeaderMap::new(), "1.36.0").is_ok());
-        // Matching major -> served.
+        // No headers -> the served version is advertised.
+        assert_eq!(
+            negotiate_version(&HeaderMap::new(), "1.36.0").unwrap(),
+            "1.36.0"
+        );
+        // Matching major requested -> served.
         assert!(check_version(&hdrs(&[("x-v", "1")]), "1.36.0").is_ok());
         // Older major requested -> not served (no downgrade).
         assert_eq!(
@@ -437,7 +476,19 @@ mod tests {
                 .0,
             406
         );
-        // Minimum above served -> 406; below -> fine.
+        // The RANGE rule, not a major compare: x-min-v=2 with x-v=3 asks for
+        // the 2..=3 window; our 1 is outside it -> 406.
+        assert_eq!(
+            check_version(&hdrs(&[("x-v", "3"), ("x-min-v", "2")]), "1.36.0")
+                .unwrap_err()
+                .0,
+            406
+        );
+        // x-min-v=1 with x-v=3 contains our version -> served.
+        assert!(check_version(&hdrs(&[("x-v", "3"), ("x-min-v", "1")]), "1.36.0").is_ok());
+        // x-min-v >= x-v is treated as absent: x-v=1 with x-min-v=2 -> served.
+        assert!(check_version(&hdrs(&[("x-v", "1"), ("x-min-v", "2")]), "1.36.0").is_ok());
+        // A minimum above the served major with no x-v -> 406.
         assert_eq!(
             check_version(&hdrs(&[("x-min-v", "2")]), "1.36.0")
                 .unwrap_err()

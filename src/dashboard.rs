@@ -14,13 +14,15 @@
 //! - **SDUI dashboard pages** (the hosted-consent-screen pattern, dashboard
 //!   variant) served to the bank's app - `GET /v1/dashboard/ui`
 //! - **A view/revoke data surface** the SDUI page drives -
-//!   `GET /v1/dashboard/arrangements`, `POST /v1/dashboard/revoke`
+//!   `GET /v1/dashboard/consents`, `POST /v1/dashboard/revoke`
 //! - **The 90-day notices ledger** - `GET /v1/dashboard/notices`
 //! - **Discovery** (unauthenticated, the CDR common surface) -
 //!   `GET /cds-au/v1/discovery/outages`
 //!
-//! Revocation from the dashboard lands on the SAME terminal record the ADR's
-//! `POST /cdrArrangement` reaches - two doors, one invariant.
+//! Revocation from the dashboard lands on the same terminal record the
+//! consent lifecycle maintains - one invariant, one door in the standard's
+//! surface (the CDR standards define no consent API resource, so the ADR
+//! path is the Register/ceremony flow, not an HTTP route).
 
 use axum::{extract::State, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
@@ -283,11 +285,11 @@ pub async fn dashboard_ui(
     Ok(Json(dashboard_sdui(&arrangements, &notices)))
 }
 
-/// `GET /v1/dashboard/arrangements` - the consumer's arrangements (the
+/// `GET /v1/dashboard/consents` - the consumer's arrangements (the
 /// dashboard's view surface).
 #[utoipa::path(
     get,
-    path = "/v1/dashboard/arrangements",
+    path = "/v1/dashboard/consents",
     responses(
         (status = 200, description = "The consumer's arrangements"),
         (status = 401, description = "Not authenticated"),
@@ -295,7 +297,7 @@ pub async fn dashboard_ui(
     security(),
     tag = "dashboard",
 )]
-pub async fn dashboard_arrangements(
+pub async fn dashboard_consents(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
 ) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
@@ -318,8 +320,7 @@ pub async fn dashboard_arrangements(
 }
 
 /// `POST /v1/dashboard/revoke` - the consumer's dashboard revocation (the
-/// CX obligation's action). Lands on the SAME terminal record as the ADR's
-/// `POST /cdrArrangement`.
+/// CX obligation's action). Lands on the same terminal consent record.
 #[utoipa::path(
     post,
     path = "/v1/dashboard/revoke",

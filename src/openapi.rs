@@ -50,24 +50,35 @@ pub const SPEC_DESCRIPTION: &str = concat!(
         version = "1.0.0"
     ),
     paths(
-        // The sharing arrangement (the CDR consent surface).
-        crate::arrangement::create_arrangement,
-        crate::arrangement::get_arrangement,
-        crate::arrangement::revoke_cdr_arrangement,
-        // The CDR banking data plane.
+        // The CDR banking data plane (the standard's own surface).
         crate::banking::get_accounts,
         crate::banking::get_account_detail,
         crate::banking::get_balance,
-        crate::banking::get_account_subresource,
+        crate::banking::get_transactions,
+        crate::banking::get_transaction_detail,
+        crate::banking::get_account_direct_debits,
+        crate::banking::get_account_scheduled_payments,
+        crate::banking::get_account_payment_plans,
+        crate::banking::get_balances,
+        crate::banking::post_balances,
+        crate::banking::get_direct_debits,
+        crate::banking::post_direct_debits,
+        crate::banking::get_payment_plans,
+        crate::banking::get_payees,
+        crate::banking::get_payee_detail,
+        crate::banking::get_scheduled_payments,
+        crate::banking::post_scheduled_payment,
         crate::banking::get_products,
+        crate::banking::get_product_detail,
         // The sector-agnostic common surfaces.
         crate::banking::get_customer,
         crate::banking::get_customer_detail,
-        // Discovery.
+        // Discovery (both standard surfaces).
         crate::dashboard::discovery_outages,
+        crate::banking::discovery_status,
         // The consumer dashboard (the CX obligation).
         crate::dashboard::dashboard_ui,
-        crate::dashboard::dashboard_arrangements,
+        crate::dashboard::dashboard_consents,
         crate::dashboard::dashboard_notices,
         crate::dashboard::dashboard_revoke,
         // The internal sweep.
@@ -76,8 +87,6 @@ pub const SPEC_DESCRIPTION: &str = concat!(
     components(schemas(
         crate::arrangement::StageArrangementRequest,
         crate::arrangement::ArrangementResponse,
-        crate::arrangement::RevokeArrangementRequest,
-        crate::arrangement::RevokeArrangementResponse,
         crate::ceremony::PushAuthorizationRequest,
         crate::ceremony::SoftwareProductIdentity,
         crate::ceremony::RegisterBrand,
@@ -87,6 +96,7 @@ pub const SPEC_DESCRIPTION: &str = concat!(
         crate::dashboard::DashboardNotice,
         crate::dashboard::DashboardRevokeRequest,
         crate::dashboard::OutageDocument,
+        crate::banking::BatchAccountRequest,
     )),
     security()
 )]

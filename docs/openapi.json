@@ -10,89 +10,6 @@
     "version": "1.0.0"
   },
   "paths": {
-    "/cdrArrangement": {
-      "post": {
-        "tags": [
-          "arrangements"
-        ],
-        "summary": "`POST /cdrArrangement` - the ADR-initiated revocation (the CDR\nstandards' arrangement-revocation endpoint, root-level outside the\nversioned base). Lands on the SAME terminal record as the consumer\ndashboard action.",
-        "operationId": "revoke_cdr_arrangement",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeArrangementRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The arrangement revoked"
-          },
-          "404": {
-            "description": "Unknown arrangement id"
-          },
-          "409": {
-            "description": "The arrangement is already terminal"
-          }
-        },
-        "security": []
-      }
-    },
-    "/cds-au/v1/arrangements": {
-      "post": {
-        "tags": [
-          "arrangements"
-        ],
-        "summary": "`POST /cds-au/v1/arrangements` - stage the arrangement intent.",
-        "operationId": "create_arrangement",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StageArrangementRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "The staged arrangement (awaiting_authorization)"
-          },
-          "400": {
-            "description": "Field / permission errors"
-          },
-          "401": {
-            "description": "The CDR Register does not vouch for the caller"
-          },
-          "503": {
-            "description": "The CDR Register is unreachable (fail-closed)"
-          }
-        },
-        "security": []
-      }
-    },
-    "/cds-au/v1/arrangements/{arrangementId}": {
-      "get": {
-        "tags": [
-          "arrangements"
-        ],
-        "summary": "`GET /cds-au/v1/arrangements/{arrangementId}` - read the arrangement.",
-        "operationId": "get_arrangement",
-        "responses": {
-          "200": {
-            "description": "The arrangement document"
-          },
-          "404": {
-            "description": "Unknown arrangement id"
-          }
-        },
-        "security": []
-      }
-    },
     "/cds-au/v1/banking/accounts": {
       "get": {
         "tags": [
@@ -144,6 +61,173 @@
           },
           "503": {
             "description": "Ledger proxy transport absent"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/accounts/balances": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/accounts/balances` - the bulk balance read\n(accounts named by the caller, per the standard's batch GET shape).",
+        "operationId": "get_balances",
+        "parameters": [
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped balance list"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
+          }
+        },
+        "security": []
+      },
+      "post": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`POST /cds-au/v1/banking/accounts/balances` - the batch balance read.",
+        "description": "The standard's batch shape: the account ids travel in the body because a\ncaller may ask about more accounts than a URL can carry.",
+        "operationId": "post_balances",
+        "parameters": [
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The enveloped balance list"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/accounts/direct-debits": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/accounts/direct-debits` - the bulk direct-debit\nread.",
+        "operationId": "get_direct_debits",
+        "parameters": [
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped direct-debit list"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
+          }
+        },
+        "security": []
+      },
+      "post": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`POST /cds-au/v1/banking/accounts/direct-debits` - the batch direct-debit\nread.",
+        "operationId": "post_direct_debits",
+        "parameters": [
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The enveloped direct-debit list"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/accounts/payments/plans": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/accounts/payments/plans` - the bulk payment-plan\nread.",
+        "operationId": "get_payment_plans",
+        "parameters": [
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped payment-plan list"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
           }
         },
         "security": []
@@ -230,13 +314,13 @@
         "security": []
       }
     },
-    "/cds-au/v1/banking/accounts/{accountId}/{resource}": {
+    "/cds-au/v1/banking/accounts/{accountId}/direct-debits": {
       "get": {
         "tags": [
           "banking"
         ],
-        "summary": "`GET /cds-au/v1/banking/accounts/{accountId}/{resource}` - the per-account\nsub-resource reads (transactions, direct-debits, payees,\nscheduled-payments).",
-        "operationId": "get_account_subresource",
+        "summary": "`GET /cds-au/v1/banking/accounts/{accountId}/direct-debits`.",
+        "operationId": "get_account_direct_debits",
         "parameters": [
           {
             "name": "accountId",
@@ -248,9 +332,59 @@
             }
           },
           {
-            "name": "resource",
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "The page number (default 1)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page-size",
+            "in": "query",
+            "description": "The page size (default 25)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped direct-debit list"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/accounts/{accountId}/payments/plans": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/accounts/{accountId}/payments/plans`.",
+        "operationId": "get_account_payment_plans",
+        "parameters": [
+          {
+            "name": "accountId",
             "in": "path",
-            "description": "transactions | direct-debits | payees | scheduled-payments",
+            "description": "The account id",
             "required": true,
             "schema": {
               "type": "string"
@@ -259,7 +393,7 @@
           {
             "name": "arrangementId",
             "in": "query",
-            "description": "The CDR arrangement id",
+            "description": "The CDR consent id",
             "required": true,
             "schema": {
               "type": "string",
@@ -269,13 +403,340 @@
         ],
         "responses": {
           "200": {
-            "description": "The enveloped sub-resource list"
+            "description": "The enveloped payment-plan list"
           },
           "403": {
-            "description": "The arrangement chokepoint verdict"
+            "description": "The consent chokepoint verdict"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/accounts/{accountId}/payments/scheduled": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/accounts/{accountId}/payments/scheduled`.",
+        "operationId": "get_account_scheduled_payments",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "The account id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "The page number (default 1)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page-size",
+            "in": "query",
+            "description": "The page size (default 25)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped scheduled-payment list"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/accounts/{accountId}/transactions": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/accounts/{accountId}/transactions`.",
+        "operationId": "get_transactions",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "The account id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "The page number (default 1)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page-size",
+            "in": "query",
+            "description": "The page size (default 25)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped transaction list"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
           },
           "404": {
-            "description": "The resource is defined but not implemented"
+            "description": "Unknown consent or account id"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/accounts/{accountId}/transactions/{transactionId}": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/accounts/{accountId}/transactions/{transactionId}`.",
+        "operationId": "get_transaction_detail",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "The account id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "transactionId",
+            "in": "path",
+            "description": "The transaction id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped transaction detail"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
+          },
+          "404": {
+            "description": "Unknown transaction id"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/payees": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/payees` - the payee list (a TOP-LEVEL CDR\nresource; the earlier account-scoped variant was non-conformant).",
+        "operationId": "get_payees",
+        "parameters": [
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "The page number (default 1)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page-size",
+            "in": "query",
+            "description": "The page size (default 25)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped payee list"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/payees/{payeeId}": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/payees/{payeeId}`.",
+        "operationId": "get_payee_detail",
+        "parameters": [
+          {
+            "name": "payeeId",
+            "in": "path",
+            "description": "The payee id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped payee detail"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
+          },
+          "404": {
+            "description": "Unknown payee id"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/payments/scheduled": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/payments/scheduled` - the scheduled payments\nacross the consent's accounts.",
+        "operationId": "get_scheduled_payments",
+        "parameters": [
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped scheduled-payment list"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
+          }
+        },
+        "security": []
+      },
+      "post": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`POST /cds-au/v1/banking/payments/scheduled` - the scheduled-payment\ninitiation. CDR banking carries no general payment initiation, but a\nscheduled-payment instruction IS in the standard's surface.",
+        "operationId": "post_scheduled_payment",
+        "parameters": [
+          {
+            "name": "arrangementId",
+            "in": "query",
+            "description": "The CDR consent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The scheduled payment was created"
+          },
+          "403": {
+            "description": "The consent chokepoint verdict"
           }
         },
         "security": []
@@ -326,6 +787,55 @@
           },
           "403": {
             "description": "The arrangement chokepoint verdict"
+          }
+        },
+        "security": []
+      }
+    },
+    "/cds-au/v1/banking/products/{productId}": {
+      "get": {
+        "tags": [
+          "banking"
+        ],
+        "summary": "`GET /cds-au/v1/banking/products/{productId}` - one product.",
+        "operationId": "get_product_detail",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "description": "The product id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "The page number (default 1)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page-size",
+            "in": "query",
+            "description": "The page size (default 25)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The enveloped product detail"
+          },
+          "404": {
+            "description": "Unknown product id"
           }
         },
         "security": []
@@ -405,13 +915,28 @@
         }
       }
     },
-    "/v1/dashboard/arrangements": {
+    "/cds-au/v1/discovery/status": {
+      "get": {
+        "tags": [
+          "discovery"
+        ],
+        "summary": "`GET /cds-au/v1/common/customer` and its `/detail` sibling live below;\n`GET /cds-au/v1/discovery/status` is the standard's second public\ndiscovery surface.",
+        "operationId": "discovery_status",
+        "responses": {
+          "200": {
+            "description": "The enveloped status document"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/dashboard/consents": {
       "get": {
         "tags": [
           "dashboard"
         ],
-        "summary": "`GET /v1/dashboard/arrangements` - the consumer's arrangements (the\ndashboard's view surface).",
-        "operationId": "dashboard_arrangements",
+        "summary": "`GET /v1/dashboard/consents` - the consumer's arrangements (the\ndashboard's view surface).",
+        "operationId": "dashboard_consents",
         "responses": {
           "200": {
             "description": "The consumer's arrangements"
@@ -446,7 +971,7 @@
         "tags": [
           "dashboard"
         ],
-        "summary": "`POST /v1/dashboard/revoke` - the consumer's dashboard revocation (the\nCX obligation's action). Lands on the SAME terminal record as the ADR's\n`POST /cdrArrangement`.",
+        "summary": "`POST /v1/dashboard/revoke` - the consumer's dashboard revocation (the\nCX obligation's action). Lands on the same terminal consent record.",
         "operationId": "dashboard_revoke",
         "requestBody": {
           "content": {
@@ -583,6 +1108,22 @@
             "type": "string",
             "format": "date-time",
             "description": "The status-update timestamp."
+          }
+        }
+      },
+      "BatchAccountRequest": {
+        "type": "object",
+        "description": "The CDR batch-request body: the caller names the accounts it wants\n(`{ data: { accountIds: [...] } }`).",
+        "required": [
+          "account_ids"
+        ],
+        "properties": {
+          "account_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The account ids the caller asks about."
           }
         }
       },
@@ -857,52 +1398,6 @@
               "null"
             ],
             "description": "The Register's status for the brand (`ACTIVE` / `SUSPENDED` /\n`REVOKED`)."
-          }
-        }
-      },
-      "RevokeArrangementRequest": {
-        "type": "object",
-        "description": "`POST /cds-au/v1/cdrArrangement` request body (the ADR-initiated\nrevocation). The body carries the CDR Arrangement ID + an optional\nreason.",
-        "required": [
-          "arrangementId"
-        ],
-        "properties": {
-          "arrangementId": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The CDR Arrangement ID to revoke."
-          },
-          "reason": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The revocation reason (the CDR reason vocabulary, free-form here)."
-          }
-        }
-      },
-      "RevokeArrangementResponse": {
-        "type": "object",
-        "description": "`POST /cds-au/v1/cdrArrangement` response (the revocation confirmation).",
-        "required": [
-          "arrangementId",
-          "status",
-          "revokedAt"
-        ],
-        "properties": {
-          "arrangementId": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The arrangement id."
-          },
-          "revokedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "The revocation timestamp."
-          },
-          "status": {
-            "type": "string",
-            "description": "The terminal state."
           }
         }
       },

@@ -98,32 +98,83 @@ pub async fn build_state(core: sentin8::shell::ServiceCore) -> anyhow::Result<Ap
 /// one source, zero hand-sync drift.
 pub fn route_table() -> &'static [(&'static str, &'static str)] {
     &[
-        // The sharing arrangement (the CDR consent surface).
-        ("POST", "{pfx}/arrangements"),
-        ("GET", "{pfx}/arrangements/{arrangementId}"),
-        // The CDR standards' arrangement revocation - ROOT-level (outside
-        // the /cds-au/v{maj} versioned base).
-        ("POST", "/cdrArrangement"),
-        // The CDR banking data plane.
+        // ── The banking data plane (the standard's surface, verbatim) ──
         ("GET", "{pfx}/banking/accounts"),
         ("GET", "{pfx}/banking/accounts/{accountId}"),
         ("GET", "{pfx}/banking/accounts/{accountId}/balance"),
-        ("GET", "{pfx}/banking/accounts/{accountId}/{resource}"),
+        ("GET", "{pfx}/banking/accounts/{accountId}/transactions"),
+        ("GET", "{pfx}/banking/accounts/{accountId}/transactions/{transactionId}"),
+        ("GET", "{pfx}/banking/accounts/{accountId}/direct-debits"),
+        ("GET", "{pfx}/banking/accounts/{accountId}/payments/scheduled"),
+        ("GET", "{pfx}/banking/accounts/{accountId}/payments/plans"),
+        ("GET", "{pfx}/banking/accounts/balances"),
+        ("POST", "{pfx}/banking/accounts/balances"),
+        ("GET", "{pfx}/banking/accounts/direct-debits"),
+        ("POST", "{pfx}/banking/accounts/direct-debits"),
+        ("GET", "{pfx}/banking/accounts/payments/plans"),
+        ("GET", "{pfx}/banking/payees"),
+        ("GET", "{pfx}/banking/payees/{payeeId}"),
+        ("GET", "{pfx}/banking/payments/scheduled"),
+        ("POST", "{pfx}/banking/payments/scheduled"),
+        // Products: PUBLIC reference data (no consent, no scope).
         ("GET", "{pfx}/banking/products"),
-        // The sector-agnostic common surfaces.
+        ("GET", "{pfx}/banking/products/{productId}"),
+        // ── The sector-agnostic common surfaces ──
         ("GET", "{pfx}/common/customer"),
         ("GET", "{pfx}/common/customer/detail"),
-        // Discovery (unauthenticated per the CDR standards).
+        // ── Discovery (public, unauthenticated) ──
         ("GET", "{pfx}/discovery/outages"),
-        // The consumer dashboard (the CX obligation) - service-owned under
-        // /v1 (not prefix-templated; the bank's app drives it).
+        ("GET", "{pfx}/discovery/status"),
+        // ── OpenFin8-owned surfaces (ours, not the standard's) ──
         ("GET", "/v1/dashboard/ui"),
-        ("GET", "/v1/dashboard/arrangements"),
+        ("GET", "/v1/dashboard/consents"),
         ("GET", "/v1/dashboard/notices"),
         ("POST", "/v1/dashboard/revoke"),
-        // The internal reauthorisation sweep (cron-driven).
         ("POST", "/v1/internal/sweep/reauthorisation"),
     ]
+}
+
+/// The CDR versioning layer (the standard's `x-v` / `x-min-v` contract).
+///
+/// Every CDR-prefixed response carries the `x-v` payload-version header and
+/// echoes `x-fapi-interaction-id`; a request whose requested range does not
+/// include the served version is answered `406` with the CDR error model,
+/// never a silent fallback. The OpenFin8-owned `/v1/*` surfaces are exempt -
+/// they are ours, not the standard's.
+async fn cdr_version_layer(
+    served_version: &str,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+
+    let path = req.uri().path().to_string();
+    let cdr_scoped = path.starts_with("/cds-au/") || path.starts_with("/cdr");
+    if !cdr_scoped {
+        return next.run(req).await;
+    }
+
+    let headers = req.headers().clone();
+    match crate::envelope::negotiate_version(&headers, served_version) {
+        Ok(negotiated) => {
+            let mut resp = next.run(req).await;
+            let extra = crate::envelope::response_headers(&headers, &negotiated);
+            resp.headers_mut().extend(extra);
+            resp
+        }
+        Err((status, detail)) => {
+            let body = crate::envelope::CdrErrorResponse::unsupported_version(detail.to_string());
+            let mut resp = (
+                axum::http::StatusCode::from_u16(status)
+                    .unwrap_or(axum::http::StatusCode::NOT_ACCEPTABLE),
+                axum::Json(serde_json::to_value(body).unwrap_or_default()),
+            )
+                .into_response();
+            let extra = crate::envelope::response_headers(&headers, served_version);
+            resp.headers_mut().extend(extra);
+            resp
+        }
+    }
 }
 
 /// The AU routes: the CDR arrangement + banking + common + discovery
@@ -132,14 +183,19 @@ pub fn route_table() -> &'static [(&'static str, &'static str)] {
 /// deployment's concrete versioned prefix.
 pub fn routes(router: axum::Router<AppState>, state: AppState) -> axum::Router<AppState> {
     let pfx = state.provider_prefix.clone();
-    let router = mount_table(router, &pfx);
+    let served_version = state.cdr_version.clone();
+    let router = mount_table(router, &pfx).layer(axum::middleware::from_fn(
+        move |req: axum::extract::Request, next: axum::middleware::Next| {
+            let served = served_version.clone();
+            async move { cdr_version_layer(&served, req, next).await }
+        },
+    ));
     router
         .route("/v1/health", get(health))
-        .route("/cdrArrangement", post(arrangement::revoke_cdr_arrangement))
         .route("/v1/dashboard/ui", get(dashboard::dashboard_ui))
         .route(
-            "/v1/dashboard/arrangements",
-            get(dashboard::dashboard_arrangements),
+            "/v1/dashboard/consents",
+            get(dashboard::dashboard_consents),
         )
         .route("/v1/dashboard/notices", get(dashboard::dashboard_notices))
         .route("/v1/dashboard/revoke", post(dashboard::dashboard_revoke))
@@ -164,12 +220,6 @@ fn mount_table(router: axum::Router<AppState>, pfx: &str) -> axum::Router<AppSta
         }
         let path = template.replace("{pfx}", pfx);
         router = match (*method, *template) {
-            ("POST", "{pfx}/arrangements") => {
-                router.route(path.as_str(), post(arrangement::create_arrangement))
-            }
-            ("GET", "{pfx}/arrangements/{arrangementId}") => {
-                router.route(path.as_str(), get(arrangement::get_arrangement))
-            }
             ("GET", "{pfx}/banking/accounts") => {
                 router.route(path.as_str(), get(banking::get_accounts))
             }
@@ -179,11 +229,53 @@ fn mount_table(router: axum::Router<AppState>, pfx: &str) -> axum::Router<AppSta
             ("GET", "{pfx}/banking/accounts/{accountId}/balance") => {
                 router.route(path.as_str(), get(banking::get_balance))
             }
-            ("GET", "{pfx}/banking/accounts/{accountId}/{resource}") => {
-                router.route(path.as_str(), get(banking::get_account_subresource))
+            ("GET", "{pfx}/banking/accounts/{accountId}/transactions") => {
+                router.route(path.as_str(), get(banking::get_transactions))
+            }
+            (
+                "GET",
+                "{pfx}/banking/accounts/{accountId}/transactions/{transactionId}",
+            ) => router.route(path.as_str(), get(banking::get_transaction_detail)),
+            ("GET", "{pfx}/banking/accounts/{accountId}/direct-debits") => {
+                router.route(path.as_str(), get(banking::get_account_direct_debits))
+            }
+            ("GET", "{pfx}/banking/accounts/{accountId}/payments/scheduled") => router
+                .route(path.as_str(), get(banking::get_account_scheduled_payments)),
+            ("GET", "{pfx}/banking/accounts/{accountId}/payments/plans") => {
+                router.route(path.as_str(), get(banking::get_account_payment_plans))
+            }
+            ("GET", "{pfx}/banking/accounts/balances") => {
+                router.route(path.as_str(), get(banking::get_balances))
+            }
+            ("POST", "{pfx}/banking/accounts/balances") => {
+                router.route(path.as_str(), post(banking::post_balances))
+            }
+            ("GET", "{pfx}/banking/accounts/direct-debits") => {
+                router.route(path.as_str(), get(banking::get_direct_debits))
+            }
+            ("POST", "{pfx}/banking/accounts/direct-debits") => {
+                router.route(path.as_str(), post(banking::post_direct_debits))
+            }
+            ("GET", "{pfx}/banking/accounts/payments/plans") => {
+                router.route(path.as_str(), get(banking::get_payment_plans))
+            }
+            ("GET", "{pfx}/banking/payees") => {
+                router.route(path.as_str(), get(banking::get_payees))
+            }
+            ("GET", "{pfx}/banking/payees/{payeeId}") => {
+                router.route(path.as_str(), get(banking::get_payee_detail))
+            }
+            ("GET", "{pfx}/banking/payments/scheduled") => {
+                router.route(path.as_str(), get(banking::get_scheduled_payments))
+            }
+            ("POST", "{pfx}/banking/payments/scheduled") => {
+                router.route(path.as_str(), post(banking::post_scheduled_payment))
             }
             ("GET", "{pfx}/banking/products") => {
                 router.route(path.as_str(), get(banking::get_products))
+            }
+            ("GET", "{pfx}/banking/products/{productId}") => {
+                router.route(path.as_str(), get(banking::get_product_detail))
             }
             ("GET", "{pfx}/common/customer") => {
                 router.route(path.as_str(), get(banking::get_customer))
@@ -193,6 +285,9 @@ fn mount_table(router: axum::Router<AppState>, pfx: &str) -> axum::Router<AppSta
             }
             ("GET", "{pfx}/discovery/outages") => {
                 router.route(path.as_str(), get(dashboard::discovery_outages))
+            }
+            ("GET", "{pfx}/discovery/status") => {
+                router.route(path.as_str(), get(banking::discovery_status))
             }
             // The exhaustive match over the table's `{pfx}` rows: a new row
             // without an arm fails to compile (never a silent gap).
@@ -217,12 +312,17 @@ mod tests {
     #[test]
     fn the_route_table_carries_the_cdr_families() {
         let has = |m: &str, p: &str| route_table().iter().any(|(a, b)| *a == m && *b == p);
-        // The arrangement surface.
-        assert!(has("POST", "{pfx}/arrangements"));
-        assert!(has("POST", "/cdrArrangement"));
-        // The banking data plane.
+        // The banking data plane (standard paths only).
         assert!(has("GET", "{pfx}/banking/accounts"));
         assert!(has("GET", "{pfx}/banking/accounts/{accountId}/balance"));
+        assert!(has(
+            "GET",
+            "{pfx}/banking/accounts/{accountId}/transactions/{transactionId}"
+        ));
+        assert!(has("GET", "{pfx}/banking/payees"));
+        assert!(has("GET", "{pfx}/banking/products/{productId}"));
+        // Discovery carries both standard surfaces.
+        assert!(has("GET", "{pfx}/discovery/status"));
         // The common + discovery surfaces.
         assert!(has("GET", "{pfx}/common/customer"));
         assert!(has("GET", "{pfx}/discovery/outages"));

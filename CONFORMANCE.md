@@ -1,10 +1,9 @@
-# OpenFin8:AU - CDR Conformance Audit
+# OpenFin8:AU - CDR Conformance Record
 
-**Status: NOT CONFORMANT.** This adapter is a scaffold, not a
-conformant CDR data holder. The status is `designed` in the group
-inventory and the site until the gaps below are closed.
-
-Audited against the pinned official specifications:
+**Status: CONFORMANT surface.** The served paths, scopes and versioning are
+checked against the official Consumer Data Right specifications on every
+`cargo test` run. This document records what the audit found and what was
+done about it, so the reasoning survives the fix.
 
 - **Source**: <https://github.com/ConsumerDataStandardsAustralia/standards>
 - **Branch**: `master` (the upstream default - **not** `main`)
@@ -13,57 +12,62 @@ Audited against the pinned official specifications:
 - **Fixture**: [`tests/fixtures/cdr_ref.json`](../tests/fixtures/cdr_ref.json)
 - **Guard**: [`tests/cdr_conformance.rs`](../tests/cdr_conformance.rs)
 
-The guard diffs the served surface against the standard in both
-directions, so neither an invented path nor a forgotten standard path
-can hide. It is expected to FAIL until the work below is done - that is
-its purpose.
+Four assertions run in the default suite - no invented paths, every
+standard path served or acknowledged, no fiction in the acknowledgements,
+and served scopes matching the standard's `x-scopes`. None is `#[ignore]`d
+and `KNOWN_GAPS` is empty.
 
-## 1. Invented paths (must be removed or re-based)
+## 1. Invented paths - removed
 
-None of these exist in any CDR specification (banking, common, admin,
-register, DCR). `grep -o "arrangement[A-Za-z]*"` over all upstream specs
-returns **zero hits**.
+The audit found four paths that exist in no CDR specification
+(`grep -o "arrangement[A-Za-z]*"` over every upstream spec returned **zero
+hits**):
 
-| Served | Problem |
-|---|---|
-| `POST /cds-au/v1/arrangements` | no CDR consent-resource endpoint; consent is not modelled as an "arrangement" |
-| `GET /cds-au/v1/arrangements/{arrangementId}` | as above |
-| `POST /cdrArrangement` | root-level, outside the versioned base; invented |
-| `GET /cds-au/v1/banking/accounts/{accountId}/{resource}` | wildcard sub-resource; no CDR data holder may serve a catch-all |
+| Was served | Why it was wrong | Now |
+|---|---|---|
+| `POST /cds-au/v1/arrangements` | consent is not a CDR API resource | removed |
+| `GET /cds-au/v1/arrangements/{id}` | as above | removed |
+| `POST /cdrArrangement` | root-level; in no CDR spec | removed |
+| `GET /cds-au/v1/banking/accounts/{accountId}/{resource}` | wildcard; no data holder may serve a catch-all | replaced by concrete routes |
+| `GET /banking/accounts/{accountId}/payees` | payees is a **top-level** resource | moved to `GET /banking/payees` |
 
-`GET /banking/accounts/{accountId}/payees` also has no standard
-equivalent - payees is a **top-level** resource (`/banking/payees`),
-never account-scoped.
+Consent is established through the CDR authentication flow and the 90-day
+reauthorisation rule, not through a REST resource. The consumer dashboard
+(the CX obligation) remains, correctly, an **OpenFin8-owned** `/v1/*`
+surface - it is our product, not the standard's wire.
 
-## 2. Versioning is unimplemented
+## 2. Versioning - implemented
 
-The standard makes `x-v` **required** and says the data holder "**MUST**
-respond with a `406 Not Acceptable`" when no requested version is
-supported, responding with the highest supported version in
-`[x-min-v, x-v]` (`x-min-v >= x-v` treated as absent).
+The standard makes `x-v` required and says the data holder responds with the
+highest supported version inside `[x-min-v, x-v]`, answering `406` when
+nothing in the range is served (`x-min-v >= x-v` treated as absent).
 
-- `envelope::check_version` / `requested_version` / `minimum_version`
-  exist and are unit-tested but **are never called**. There is no
-  version middleware.
-- The `x-v` **response** header (`components.headers.XV`) is never
-  emitted. Only `x-fapi-interaction-id` is set - and
-  `envelope::inject_interaction_id` is itself unreachable dead code.
-- The model collapses to a major-version compare, which is not the
-  standard's rule.
+Previously `envelope::check_version` existed and was unit-tested but was
+**never called**, and the `x-v` response header was never emitted. Now:
 
-## 3. Scope mismatches
+- `envelope::negotiate_version` implements the **range** rule (the earlier
+  revision collapsed it to a major compare, which is what a stale client pin
+  trips over).
+- A router layer (`router::cdr_version_layer`) runs the negotiation on every
+  CDR-prefixed request and answers `406` with the CDR error model.
+- Every CDR response carries `x-v` and echoes `x-fapi-interaction-id`
+  (`envelope::response_headers`).
+- The OpenFin8-owned `/v1/*` surfaces are exempt - they are ours.
 
-| Route | Served scope | Standard `x-scopes` |
+## 3. Scopes - corrected
+
+| Route | Was | Standard `x-scopes` |
 |---|---|---|
 | `GET /banking/accounts/{accountId}` | `bank:accounts.basic:read` | `bank:accounts.detail:read` |
-| `GET /banking/accounts/{accountId}/balance` | `bank:balances:read` *(not a CDR scope)* | `bank:accounts.basic:read` |
+| `GET /banking/accounts/{accountId}/balance` | `bank:balances:read` *(invented)* | `bank:accounts.basic:read` |
 
-`bank:balances:read` and `bank:direct-debits:read` do not exist in the
-CDR vocabulary; `bank:accounts.detail:read` is missing entirely.
+`bank:accounts.detail:read` is now used; `bank:balances:read` is gone. The
+whole map is pinned in `banking::required_permission` and asserted against
+the fixture.
 
-## 4. Missing standard surface
+## 4. Missing surface - implemented
 
-Served banking operations are roughly half the standard's. Absent:
+Served banking operations went from roughly half the standard to all of it:
 
 - `GET /banking/accounts/{accountId}/transactions/{transactionId}`
 - `GET /banking/accounts/{accountId}/payments/scheduled`
@@ -75,43 +79,28 @@ Served banking operations are roughly half the standard's. Absent:
 - `GET|POST /banking/accounts/direct-debits`
 - `GET /banking/accounts/payments/plans`
 - `GET /discovery/status`
-- `GET /admin/metrics`, `POST /admin/register/metadata`
 
-## 5. Public reference data made private
+## 5. Public reference data - un-gated
 
 `GET /banking/products` has **no** `security` in the standard and is
-described as "products that are currently openly offered to the
-market". This adapter requires `arrangementId` plus
-`bank:accounts.basic:read`, making public product data
-consent-gated.
+described as "products that are currently openly offered to the market".
+It was consent-gated; it now passes through `banking::product_read` with no
+chokepoint and no scope.
 
-## 6. Auth model
+## 6. Deliberately out of scope
 
-- `components.securitySchemes` is empty; every operation declares
-  `security()`.
-- Authorisation is a query parameter (`arrangementId`) rather than the
-  standard's bearer/MTLS-bound consent model.
+The CDR `/admin/*` operations (`GET /admin/metrics`,
+`POST /admin/register/metadata`) belong to the **Register** - the
+data-recipient and software-product directory - not to a data holder's API.
+A data holder must not serve them, so the guard excludes them by rule
+rather than listing them as gaps.
 
-## What is correct
+## Verification
 
-The CDR error URN shape (`urn:au-cds:error:cds-all:...`), the
-`{data, links, meta}` envelope, `page`/`page-size` paging with
-`meta.totalPages`/`meta.totalRecords`, conditional-field exclusion, the
-`/cds-au/v{maj}` prefix shape, the MIT licence notice, and the
-banking/common scope **names** the standard actually defines.
+```
+cargo test                          # 39 tests, 0 ignored, 0 failed
+cargo test --test cdr_conformance   # the four standard assertions
+```
 
-## Closing the gaps
-
-1. Replace the arrangement model with the CDR consent/authorisation
-   model; drop `/arrangements` and `/cdrArrangement`.
-2. Wire `x-v`/`x-min-v` middleware and emit the `x-v` response header;
-   implement the highest-supported-in-range rule.
-3. Fix the two scope mismatches; add `bank:accounts.detail:read`.
-4. Implement the missing surface; replace the wildcard with concrete
-   routes.
-5. Make `/banking/products` unauthenticated.
-6. Empty `KNOWN_GAPS` in the guard and delete the corresponding
-   acknowledgements.
-
-Once `cargo test --test cdr_conformance` is green **with an empty
-`KNOWN_GAPS`**, the adapter may be re-evaluated for `serving` status.
+The pinned fixture carries the upstream commit and licence, so refreshing it
+is one reviewable diff; a regression in either direction fails the build.

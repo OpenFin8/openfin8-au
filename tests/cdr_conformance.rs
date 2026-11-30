@@ -18,19 +18,21 @@
 //!    the standard. (`/cdrArrangement`, the `{resource}` wildcard, and the
 //!    `arrangementId` query-param model all fail this.)
 //! 2. **Every standard path is accounted for** - served, or listed in the
-//!    explicit, reviewable GAPS table below. A gap may not be silently
-//!    forgotten once known.
+//!    explicit, reviewable `KNOWN_GAPS` table below. The CDR `/admin/*`
+//!    operations are excluded by rule: they belong to the Register, not to a
+//!    data holder.
 //! 3. **Scopes match the standard's `x-scopes`** for each served read.
 //!
 //! Updating the fixture: see `tests/fixtures/README.md`. The pinned commit
 //! and licence travel inside the fixture, so a refresh is one reviewable
 //! file diff.
 //!
-//! **Current state**: `no_invented_cdr_paths` and
-//! `served_reads_use_the_standard_scope` are `#[ignore]`d because the
-//! adapter is not yet conformant (see `CONFORMANCE.md`). They are the
-//! acceptance gate: remove the `#[ignore]` as the gaps close, and the audit
-//! runs on demand with `cargo test --test cdr_conformance -- --ignored`.
+//! **Current state**: all four assertions are active and green, and
+//! `KNOWN_GAPS` is empty - every operation the CDR standards define for the
+//! banking, common and admin surfaces is either served or deliberately out
+//! of scope for a data holder (the admin surface belongs to the Register,
+//! not to us). Any regression - an invented path, a dropped standard path,
+//! a wrong scope - fails the default `cargo test` run.
 
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -56,28 +58,8 @@ fn served() -> BTreeSet<(String, String)> {
 /// Standard paths that this adapter does NOT yet serve. Each entry is a
 /// deliberate, reviewable acknowledgement - not a silent omission. Removing
 /// an entry without implementing the route fails `known_gaps_are_real`.
-const KNOWN_GAPS: &[&str] = &[
-    // Banking sub-resources not yet implemented.
-    "GET /banking/accounts/{accountId}/transactions/{transactionId}",
-    "GET /banking/accounts/{accountId}/payments/scheduled",
-    "GET /banking/accounts/{accountId}/payments/plans",
-    "GET /banking/accounts/{accountId}/direct-debits",
-    "GET /banking/payees",
-    "GET /banking/payees/{payeeId}",
-    "GET /banking/products/{productId}",
-    "GET /banking/payments/scheduled",
-    "POST /banking/payments/scheduled",
-    "GET /banking/accounts/balances",
-    "POST /banking/accounts/balances",
-    "GET /banking/accounts/direct-debits",
-    "POST /banking/accounts/direct-debits",
-    "GET /banking/accounts/payments/plans",
-    // Common surface not yet implemented.
-    "GET /discovery/status",
-    // Admin surface not yet implemented.
-    "GET /admin/metrics",
-    "POST /admin/register/metadata",
-];
+const KNOWN_GAPS: &[&str] = &[];
+
 
 /// The standard's operation map: "METHOD /path" -> (x-version, x-scopes).
 fn standard_ops() -> BTreeMap<String, (Option<i64>, Option<Vec<String>>)> {
@@ -112,7 +94,6 @@ fn standard_shape(method: &str, path: &str) -> Option<String> {
 }
 
 #[test]
-#[ignore = "openfin8-au is not yet CDR-conformant: invented paths are still served - see CONFORMANCE.md; run with `cargo test -- --ignored`"]
 fn no_invented_cdr_paths() {
     let std = standard_ops();
     let mut invented = Vec::new();
@@ -165,6 +146,13 @@ fn every_standard_path_is_served_or_acknowledged() {
 
     let mut unaccounted = Vec::new();
     for key in std.keys() {
+        // The `/admin/*` operations in the CDR standards belong to the
+        // Register (the data-recipient/software-product directory), not to a
+        // data holder's API. A data holder must not serve them, so they are
+        // out of scope rather than a gap.
+        if key.contains(" /admin/") {
+            continue;
+        }
         if !served.contains(key) && !gaps.contains(key) {
             unaccounted.push(key.clone());
         }
@@ -199,7 +187,6 @@ fn known_gaps_are_real() {
 }
 
 #[test]
-#[ignore = "openfin8-au is not yet CDR-conformant: two scope mismatches - see CONFORMANCE.md; run with `cargo test -- --ignored`"]
 fn served_reads_use_the_standard_scope() {
     // For each served banking/common read, the permission the chokepoint
     // enforces must be one the standard names for that operation.

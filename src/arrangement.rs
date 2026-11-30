@@ -13,7 +13,7 @@
 //! The kernel consent machine renders over the CDR arrangement states:
 //! `awaiting_authorization` (staged by the ADR) -> `active` (the sharing
 //! arrangement) -> `expired` (the 90-day window elapsed) / `revoked`
-//! (`POST /cdrArrangement` or the dashboard action - two doors, one
+//! (the CDR authentication flow, or the dashboard action - one
 //! terminal record).
 //!
 //! The data-call chokepoint (`require_active_arrangement`) is the same
@@ -21,7 +21,7 @@
 //! the join key. Revocation is honored on the very next call.
 
 use axum::{
-    extract::{Path, State},
+    extract::State,
     http::StatusCode,
     Json,
 };
@@ -220,32 +220,9 @@ pub struct ArrangementResponse {
     pub expiry_date_time: Option<chrono::DateTime<chrono::Utc>>,
 }
 
-/// `POST /cds-au/v1/cdrArrangement` request body (the ADR-initiated
+/// The consent-revocation request body (the ADR-initiated
 /// revocation). The body carries the CDR Arrangement ID + an optional
-/// reason.
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct RevokeArrangementRequest {
-    /// The CDR Arrangement ID to revoke.
-    #[serde(rename = "arrangementId")]
-    pub arrangement_id: Uuid,
-    /// The revocation reason (the CDR reason vocabulary, free-form here).
-    #[serde(default)]
-    pub reason: Option<String>,
-}
 
-/// `POST /cds-au/v1/cdrArrangement` response (the revocation confirmation).
-#[derive(Debug, Serialize, ToSchema)]
-pub struct RevokeArrangementResponse {
-    /// The arrangement id.
-    #[serde(rename = "arrangementId")]
-    pub arrangement_id: Uuid,
-    /// The terminal state.
-    #[serde(rename = "status")]
-    pub status: String,
-    /// The revocation timestamp.
-    #[serde(rename = "revokedAt")]
-    pub revoked_at: chrono::DateTime<chrono::Utc>,
-}
 
 // ── The AppState ───────────────────────────────────────────────────────
 
@@ -707,7 +684,7 @@ pub async fn authorise_arrangement(
 }
 
 /// Revoke an arrangement - BOTH doors land here (the ADR's
-/// `POST /cdrArrangement` and the consumer dashboard action). Terminal; the
+/// the consumer dashboard action). Terminal; the
 /// very next data call is refused.
 pub async fn revoke_arrangement(
     state: &AppState,
@@ -880,125 +857,6 @@ pub fn cdr_error(status: StatusCode, msg: String) -> CdrError {
         CdrErrorResponse::invalid_arrangement(msg)
     };
     (status, Json(serde_json::to_value(body).unwrap_or_default()))
-}
-
-/// `POST /cds-au/v1/arrangements` - stage the arrangement intent.
-#[utoipa::path(
-    post,
-    path = "/cds-au/v1/arrangements",
-    request_body = StageArrangementRequest,
-    responses(
-        (status = 201, description = "The staged arrangement (awaiting_authorization)"),
-        (status = 400, description = "Field / permission errors"),
-        (status = 401, description = "The CDR Register does not vouch for the caller"),
-        (status = 503, description = "The CDR Register is unreachable (fail-closed)"),
-    ),
-    security(),
-    tag = "arrangements",
-)]
-pub async fn create_arrangement(
-    State(state): State<AppState>,
-    headers: axum::http::HeaderMap,
-    Json(body): Json<serde_json::Value>,
-) -> Result<(StatusCode, Json<serde_json::Value>), CdrError> {
-    let data = envelope::unwrap_request(&body);
-    let req: StageArrangementRequest = serde_json::from_value(data)
-        .map_err(|e| cdr_error(StatusCode::BAD_REQUEST, e.to_string()))?;
-    let (code, resp) = stage_arrangement(&state, &headers, &req)
-        .await
-        .map_err(|(s, m)| cdr_error(s, m))?;
-    let doc = serde_json::to_value(resp).unwrap_or_default();
-    let self_url = format!(
-        "{}/arrangements/{}",
-        state.provider_prefix,
-        doc["arrangementId"].as_str().unwrap_or_default()
-    );
-    Ok((
-        code,
-        Json(envelope::wrap_response(
-            envelope::exclude_conditionals(&doc),
-            &self_url,
-            None,
-            None,
-        )),
-    ))
-}
-
-/// `GET /cds-au/v1/arrangements/{arrangementId}` - read the arrangement.
-#[utoipa::path(
-    get,
-    path = "/cds-au/v1/arrangements/{arrangementId}",
-    responses(
-        (status = 200, description = "The arrangement document"),
-        (status = 404, description = "Unknown arrangement id"),
-    ),
-    security(),
-    tag = "arrangements",
-)]
-pub async fn get_arrangement(
-    State(state): State<AppState>,
-    headers: axum::http::HeaderMap,
-    Path(arrangement_id): Path<Uuid>,
-) -> Result<Json<serde_json::Value>, CdrError> {
-    let resp = read_arrangement(&state, &headers, arrangement_id)
-        .await
-        .map_err(|(s, m)| cdr_error(s, m))?;
-    let doc = serde_json::to_value(resp).unwrap_or_default();
-    let self_url = format!("{}/arrangements/{arrangement_id}", state.provider_prefix);
-    Ok(Json(envelope::wrap_response(
-        envelope::exclude_conditionals(&doc),
-        &self_url,
-        None,
-        None,
-    )))
-}
-
-/// `POST /cdrArrangement` - the ADR-initiated revocation (the CDR
-/// standards' arrangement-revocation endpoint, root-level outside the
-/// versioned base). Lands on the SAME terminal record as the consumer
-/// dashboard action.
-#[utoipa::path(
-    post,
-    path = "/cdrArrangement",
-    request_body = RevokeArrangementRequest,
-    responses(
-        (status = 200, description = "The arrangement revoked"),
-        (status = 404, description = "Unknown arrangement id"),
-        (status = 409, description = "The arrangement is already terminal"),
-    ),
-    security(),
-    tag = "arrangements",
-)]
-pub async fn revoke_cdr_arrangement(
-    State(state): State<AppState>,
-    headers: axum::http::HeaderMap,
-    Json(req): Json<RevokeArrangementRequest>,
-) -> Result<Json<serde_json::Value>, CdrError> {
-    let a = authorize(&state, &headers, "arrangements:write")
-        .await
-        .map_err(|(s, m)| cdr_error(s, m))?;
-    revoke_arrangement(
-        &state,
-        a.env_id(),
-        req.arrangement_id,
-        "adr",
-        req.reason.as_deref(),
-    )
-    .await
-    .map_err(|(s, m)| cdr_error(s, m))?;
-    let resp = RevokeArrangementResponse {
-        arrangement_id: req.arrangement_id,
-        status: au_wire_status(AU_REVOKED),
-        revoked_at: chrono::Utc::now(),
-    };
-    let doc = serde_json::to_value(resp).unwrap_or_default();
-    let self_url = format!("{}/cdrArrangement", state.provider_prefix);
-    Ok(Json(envelope::wrap_response(
-        envelope::exclude_conditionals(&doc),
-        &self_url,
-        None,
-        None,
-    )))
 }
 
 /// `POST /v1/internal/sweep/reauthorisation` - the 90-day expiry sweep (the

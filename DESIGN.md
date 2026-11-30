@@ -42,7 +42,7 @@ adapter.
 | Family | Resources | Notes |
 |---|---|---|
 | **Banking (data plane)** | accounts, balances, transactions, direct debits, payees, scheduled payments, products, common/customer endpoints, `GET /cds-au/v{maj}/banking/...` | The data-holder surface an ADR consumes; parceled per the CDR data clusters |
-| **Common** | the discovery endpoints (outages), the customer + customer-detail | `POST /cdrArrangement` is **not** a CDR endpoint - non-conformant, flagged in CONFORMANCE.md |
+| **Common** | the discovery endpoints (`/discovery/outages`, `/discovery/status`), the customer + customer-detail | Both discovery surfaces are public and unauthenticated per the standard |
 | **Energy / telco** | the sector extensions | Sector-agnostic by legislation - the adapter's sector dimension is profile data (banking first) |
 | **Consent/arrangement** | sharing-arrangement lifecycle, 90-day reauthorisation, revocation | Core's consents + `intent_payload` carry the arrangement + permission sets; the revocation endpoint maps to the kernel's revocation surface |
 | **Admin/consumer dashboard** | the data-holder dashboard obligations | The SDUI admin pattern + a consumer-facing dashboard surface (ebank-style) |
@@ -50,8 +50,11 @@ adapter.
 **Envelope**: CDR JSON with `_links`, the CDR error model
 (`{errors: [{code, title, detail}]}`), the `x-v`/`x-min-v` versioning
 headers, the rate-limit headers, and the `x-fapi-interaction-id` echo.
-The versioning **negotiation is not yet wired into the request path** -
-see CONFORMANCE.md section 2.
+Negotiation is enforced by `router::cdr_version_layer` on every CDR
+request: the data holder answers with the highest supported version inside
+`[x-min-v, x-v]` (the range rule, not a major compare), returns `406` when
+the range excludes it, and stamps `x-v` plus the echoed
+`x-fapi-interaction-id` on every response. See CONFORMANCE.md section 2.
 
 ## 3. Ceremony: CDR Register + Levels of Assurance
 
@@ -71,8 +74,7 @@ see CONFORMANCE.md section 2.
 
 **Consent lifecycle mapping** (core ↔ CDR):
 `awaiting_authorization` → `active` (the sharing arrangement) →
-`revoked` (arrangement revocation - the dashboard action lands here;
-`POST /cdrArrangement` is non-conformant and slated for removal) /
+`revoked` (revocation - the consumer dashboard action lands here) /
 `expired` (the 90-day reauthorisation window elapsing maps to a
 reauthorisation-required state). The CX obligations (notifications,
 dashboard wording) are notification-worker + SDUI content per the
@@ -147,7 +149,7 @@ description from it. Two drift guards enforce the policy:
 | `profile.rs` | the AU `Profile` value (the kernel ships no `australia()` constructor) |
 | `arrangement.rs` | the sharing-arrangement model, state machine, chokepoint, revocation, the 90-day sweep, the `AppState` |
 | `ceremony.rs` | the CDR Register verdict (fail-closed), Levels of Assurance (never downgrade), PPID derivation, PAR/PKCE validation, mTLS verdict |
-| `envelope.rs` | the `{data, links, meta}` envelope, the `urn:au-cds:error:` model, the `x-v`/`x-min-v` negotiation helpers (**not yet wired** - CONFORMANCE.md section 2), `x-fapi-interaction-id` echo, pagination |
+| `envelope.rs` | the `{data, links, meta}` envelope, the `urn:au-cds:error:` model, the `x-v`/`x-min-v` range negotiation (`negotiate_version`) + the response headers, `x-fapi-interaction-id` echo, pagination |
 | `banking.rs` | the banking + common data plane behind the chokepoint (Ledger proxy) |
 | `dashboard.rs` | the CX-mandated consent dashboard (SDUI), the 90-day notices, discovery outages |
 | `router.rs` | the `route_table()` single source + `mount_table()` + state build |
@@ -159,7 +161,7 @@ description from it. Two drift guards enforce the policy:
 - **The consumer dashboard obligation - RESOLVED**: delivered as SDUI
   pages served to the bank's app (`GET /v1/dashboard/ui`), the
   hosted-consent-screen pattern's consumer-facing variant. The
-  view/revoke data surface is `/v1/dashboard/arrangements` and
+  view/revoke data surface is `/v1/dashboard/consents` and
   `/v1/dashboard/revoke`; the mandated CX wording lives in
   `src/dashboard.rs` as constants so it cannot drift from the page.
 - **Non-bank-lending (integrated) + energy sectors - RESOLVED**: the

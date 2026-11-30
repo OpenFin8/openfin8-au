@@ -17,8 +17,8 @@ lending follow by legislation). It delivers:
   accredited data recipient consumes, per the CDR standards
   (v1.36.0 line) - with versioning (`x-v` headers) and the CDR data
   clusters.
-- **Sharing arrangements done right** - a CDR consent is an
-  arrangement with an id: collection/disclosure permissions,
+- **Sharing arrangements done right** - a CDR consent carries
+  collection/disclosure permissions,
   duration, revocation, and the **90-day reauthorisation rule**
   that keeps consumers continuously in control.
 - **The consumer-experience obligations** - the data holder MUST
@@ -42,7 +42,7 @@ this is the first data-plane-only adapter.
 |---|---|---|
 | 1 | Banking data plane | Accounts, balances, transactions, direct debits, payees, scheduled payments, products, customer + common endpoints |
 | 2 | Sector extensions | Energy, telco, non-bank lending (as profile data - banking first) |
-| 3 | Arrangement lifecycle | Sharing-arrangement consent, 90-day reauthorisation, revocation (`POST /cdrArrangement` + dashboard) |
+| 3 | Consent lifecycle | Sharing-arrangement consent, 90-day reauthorisation, revocation via the consumer dashboard (the CDR standards define no consent API resource) |
 | 4 | Discovery | Outages, the well-known endpoints |
 | 5 | Consumer dashboard | The data-holder dashboard obligation (view/revoke, mandated wording) |
 | 6 | Notifications | 90-day notifications + the kernel delivery worker under the CDR envelope |
@@ -59,7 +59,7 @@ the current CDR standards).
 
 ### 3.1 The sharing arrangement model
 
-A CDR consent is an arrangement: enumerated permissions
+A CDR consent is an *arrangement*: enumerated permissions
 (collection/disclosure), duration, revocation rights, and the
 90-day reauthorisation clock. Expiry never extends silently - the
 consumer reauthorizes or sharing stops. The kernel's consent
@@ -99,7 +99,7 @@ data events - consumed by recipient-side reconciliation.
 | Role | Use case |
 |---|---|
 | Australian institution (data holder) | Enable `openfin8:au`; serve the CDR banking sector + the dashboard obligations |
-| Accredited recipient (ADR) | Register via the CDR Register, run sharing-arrangement journeys, consume consented data |
+| Accredited recipient (ADR) | Register via the CDR Register, run CDR consent journeys, consume consented data |
 | Consumer | Views + revokes arrangements on the dashboard; reauthorizes every 90 days; receives mandated notifications |
 | ACCC / DSB conformance | The CDR conformance suite against the adapter |
 
