@@ -1,0 +1,166 @@
+{
+  "_source": "https://github.com/ConsumerDataStandardsAustralia/standards",
+  "_branch": "master",
+  "_commit": "45f31a807cf6770456eb26aa2c68003d634ea53c",
+  "_licence": "MIT Open Licence (Data Standards Body / Data61)",
+  "_note": "Pinned extract of x-version and x-scopes per operation. Regenerate with tests/fixtures/README.md.",
+  "specs": {
+    "banking": {
+      "info_version": "1.36.0",
+      "operations": {
+        "GET /banking/accounts": {
+          "x-version": "3",
+          "x-scopes": [
+            "bank:accounts.basic:read"
+          ]
+        },
+        "GET /banking/accounts/balances": {
+          "x-version": "2",
+          "x-scopes": [
+            "bank:accounts.basic:read"
+          ]
+        },
+        "POST /banking/accounts/balances": {
+          "x-version": "1",
+          "x-scopes": [
+            "bank:accounts.basic:read"
+          ]
+        },
+        "GET /banking/accounts/{accountId}/balance": {
+          "x-version": "1",
+          "x-scopes": [
+            "bank:accounts.basic:read"
+          ]
+        },
+        "GET /banking/accounts/{accountId}": {
+          "x-version": "5",
+          "x-scopes": [
+            "bank:accounts.detail:read"
+          ]
+        },
+        "GET /banking/accounts/{accountId}/transactions": {
+          "x-version": "2",
+          "x-scopes": [
+            "bank:transactions:read"
+          ]
+        },
+        "GET /banking/accounts/{accountId}/transactions/{transactionId}": {
+          "x-version": "3",
+          "x-scopes": [
+            "bank:transactions:read"
+          ]
+        },
+        "GET /banking/accounts/{accountId}/direct-debits": {
+          "x-version": "1",
+          "x-scopes": [
+            "bank:regular_payments:read"
+          ]
+        },
+        "GET /banking/accounts/direct-debits": {
+          "x-version": "2",
+          "x-scopes": [
+            "bank:regular_payments:read"
+          ]
+        },
+        "POST /banking/accounts/direct-debits": {
+          "x-version": "1",
+          "x-scopes": [
+            "bank:regular_payments:read"
+          ]
+        },
+        "GET /banking/accounts/{accountId}/payments/scheduled": {
+          "x-version": "2",
+          "x-scopes": [
+            "bank:regular_payments:read"
+          ]
+        },
+        "GET /banking/payments/scheduled": {
+          "x-version": "3",
+          "x-scopes": [
+            "bank:regular_payments:read"
+          ]
+        },
+        "POST /banking/payments/scheduled": {
+          "x-version": "2",
+          "x-scopes": [
+            "bank:regular_payments:read"
+          ]
+        },
+        "GET /banking/accounts/{accountId}/payments/plans": {
+          "x-version": "1",
+          "x-scopes": [
+            "bank:regular_payments:read"
+          ]
+        },
+        "GET /banking/accounts/payments/plans": {
+          "x-version": "1",
+          "x-scopes": [
+            "bank:regular_payments:read"
+          ]
+        },
+        "GET /banking/payees": {
+          "x-version": "2",
+          "x-scopes": [
+            "bank:payees:read"
+          ]
+        },
+        "GET /banking/payees/{payeeId}": {
+          "x-version": "2",
+          "x-scopes": [
+            "bank:payees:read"
+          ]
+        },
+        "GET /banking/products": {
+          "x-version": "5",
+          "x-scopes": null
+        },
+        "GET /banking/products/{productId}": {
+          "x-version": "7",
+          "x-scopes": null
+        }
+      }
+    },
+    "common": {
+      "info_version": "1.36.0",
+      "operations": {
+        "GET /common/customer": {
+          "x-version": "1",
+          "x-scopes": [
+            "common:customer.basic:read"
+          ]
+        },
+        "GET /common/customer/detail": {
+          "x-version": "2",
+          "x-scopes": [
+            "common:customer.detail:read"
+          ]
+        },
+        "GET /discovery/status": {
+          "x-version": "1",
+          "x-scopes": null
+        },
+        "GET /discovery/outages": {
+          "x-version": "1",
+          "x-scopes": null
+        }
+      }
+    },
+    "admin": {
+      "info_version": "1.36.0",
+      "operations": {
+        "POST /admin/register/metadata": {
+          "x-version": "1",
+          "x-scopes": [
+            "admin:metadata:update"
+          ]
+        },
+        "GET /admin/metrics": {
+          "x-version": "5",
+          "x-scopes": [
+            "admin:metrics.basic:read"
+          ]
+        }
+      }
+    }
+  }
+}

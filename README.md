@@ -1,5 +1,11 @@
 # OpenFin8:AU - README
 
+> **Status: `designed` - NOT CDR-conformant.** This adapter is not yet a
+> conformant Consumer Data Right data holder. See
+> [`CONFORMANCE.md`](https://github.com/OpenFin8/openfin8-au/blob/main/CONFORMANCE.md)
+> for the audited gap list and the acceptance gate
+> (`cargo test --test cdr_conformance -- --ignored`).
+
 **Australian open finance (the Consumer Data Right): the banking-sector
 data-holder surface, sharing arrangements, the consent dashboard
 obligations.**
@@ -39,12 +45,14 @@ stops serving on the very next call.
 
 **Modules**: `profile` (the AU `Profile` value), `arrangement` (the
 sharing-arrangement model + state), `ceremony` (Register, LoA, PPID,
-PAR/PKCE/mTLS), `envelope` (the CDR envelope + errors + `x-v` versioning),
+PAR/PKCE/mTLS), `envelope` (the CDR envelope + errors + the `x-v`/`x-min-v`
+helpers - **not yet wired into the request path**, see `CONFORMANCE.md`),
 `banking` (the data plane), `dashboard` (the CX obligations + discovery),
 `router`, `registration`, `openapi`.
 
 - [Architecture (DDD)](https://github.com/OpenFin8/openfin8-au/blob/main/DESIGN.md)
 - [Business (BRD)](https://github.com/OpenFin8/openfin8-au/blob/main/BUSINESS.md)
+- [CDR conformance audit](https://github.com/OpenFin8/openfin8-au/blob/main/CONFORMANCE.md)
 - [Spec references](https://github.com/OpenFin8/openfin8-au/blob/main/specs/README.md)
 
 ---

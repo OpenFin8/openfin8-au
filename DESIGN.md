@@ -42,15 +42,16 @@ adapter.
 | Family | Resources | Notes |
 |---|---|---|
 | **Banking (data plane)** | accounts, balances, transactions, direct debits, payees, scheduled payments, products, common/customer endpoints, `GET /cds-au/v{maj}/banking/...` | The data-holder surface an ADR consumes; parceled per the CDR data clusters |
-| **Common** | the discovery endpoints (outages), the customer + customer-detail, the CDR arrangement endpoint (`POST /cdrArrangement` revocation) | |
+| **Common** | the discovery endpoints (outages), the customer + customer-detail | `POST /cdrArrangement` is **not** a CDR endpoint - non-conformant, flagged in CONFORMANCE.md |
 | **Energy / telco** | the sector extensions | Sector-agnostic by legislation - the adapter's sector dimension is profile data (banking first) |
 | **Consent/arrangement** | sharing-arrangement lifecycle, 90-day reauthorisation, revocation | Core's consents + `intent_payload` carry the arrangement + permission sets; the revocation endpoint maps to the kernel's revocation surface |
 | **Admin/consumer dashboard** | the data-holder dashboard obligations | The SDUI admin pattern + a consumer-facing dashboard surface (ebank-style) |
 
 **Envelope**: CDR JSON with `_links`, the CDR error model
-(`{errors: [{code, title, detail}]}`), `x-v` versioning headers (the
-CDR versioning contract), the rate-limit headers, and the
-`x-fapi-interaction-id` echo.
+(`{errors: [{code, title, detail}]}`), the `x-v`/`x-min-v` versioning
+headers, the rate-limit headers, and the `x-fapi-interaction-id` echo.
+The versioning **negotiation is not yet wired into the request path** -
+see CONFORMANCE.md section 2.
 
 ## 3. Ceremony: CDR Register + Levels of Assurance
 
@@ -70,8 +71,8 @@ CDR versioning contract), the rate-limit headers, and the
 
 **Consent lifecycle mapping** (core ↔ CDR):
 `awaiting_authorization` → `active` (the sharing arrangement) →
-`revoked` (arrangement revocation - the `POST /cdrArrangement`
-endpoint and the dashboard action both land here) /
+`revoked` (arrangement revocation - the dashboard action lands here;
+`POST /cdrArrangement` is non-conformant and slated for removal) /
 `expired` (the 90-day reauthorisation window elapsing maps to a
 reauthorisation-required state). The CX obligations (notifications,
 dashboard wording) are notification-worker + SDUI content per the
@@ -116,8 +117,8 @@ notice as `CDR_OPEN_LICENCE_NOTICE` and composes the spec's info
 description from it. Two drift guards enforce the policy:
 
 - `tests/openapi_publication.rs` - the notice is present, every path is a
-  CDR path (`/cds-au/v{maj}/{sector|common}/...`), a CDR root-level path
-  (`/cdrArrangement`), or an OpenFin8-owned `/v1/*` path; no `/fdx/` or
+  CDR path (`/cds-au/v{maj}/{sector|common}/...`) or an OpenFin8-owned
+  `/v1/*` path; no `/fdx/` or
   `/open-banking/` leak; the operation floor; the spec version matches the
   crate.
 - `tests/openapi_drift.rs` - the served `route_table()` and the published
@@ -131,8 +132,8 @@ description from it. Two drift guards enforce the policy:
   reauthorisation never extends silently (expiry drives the state);
   the LoA claim is recorded on the consent and enforced at
   reauthorisation; PPID linkage never leaks raw identifiers.
-- **Revocation is one record, two doors**: `POST /cdrArrangement` (the
-  ADR path) and `POST /v1/dashboard/revoke` (the consumer path) both call
+- **Revocation is one record, two doors**: `POST /v1/dashboard/revoke`
+  (the consumer path) and the internal ADR path both call
   `arrangement::revoke_arrangement` and land on the same terminal row -
   there is no second revocation bookkeeping to drift.
 - **The chokepoint re-checks the clock**: `require_active_arrangement`
@@ -146,7 +147,7 @@ description from it. Two drift guards enforce the policy:
 | `profile.rs` | the AU `Profile` value (the kernel ships no `australia()` constructor) |
 | `arrangement.rs` | the sharing-arrangement model, state machine, chokepoint, revocation, the 90-day sweep, the `AppState` |
 | `ceremony.rs` | the CDR Register verdict (fail-closed), Levels of Assurance (never downgrade), PPID derivation, PAR/PKCE validation, mTLS verdict |
-| `envelope.rs` | the `{data, links, meta}` envelope, the `urn:au-cds:error:` model, `x-v`/`x-min-v` negotiation, `x-fapi-interaction-id` echo, pagination |
+| `envelope.rs` | the `{data, links, meta}` envelope, the `urn:au-cds:error:` model, the `x-v`/`x-min-v` negotiation helpers (**not yet wired** - CONFORMANCE.md section 2), `x-fapi-interaction-id` echo, pagination |
 | `banking.rs` | the banking + common data plane behind the chokepoint (Ledger proxy) |
 | `dashboard.rs` | the CX-mandated consent dashboard (SDUI), the 90-day notices, discovery outages |
 | `router.rs` | the `route_table()` single source + `mount_table()` + state build |
