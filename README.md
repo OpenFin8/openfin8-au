@@ -1,5 +1,7 @@
 # OpenFin8:AU - README
 
+**Website: [openfin8.dev](https://openfin8.dev/)** - the product pages per market and the generated API reference.
+
 > **Status: `serving` - CDR-conformant surface.** The served paths, scopes
 > and versioning are checked against the official Consumer Data Right
 > specifications on every build (`tests/cdr_conformance.rs`, pinned fixture
