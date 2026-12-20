@@ -98,7 +98,7 @@ fn cdr_error(status: StatusCode, msg: String) -> CdrError {
 /// The Ledger proxy lane (the certificate-presenting transport, workload
 /// `openfin8-au-ledger`; the OBVERT boundary - public API only). An absent
 /// transport → 503 loudly, never an unauthenticated call.
-async fn proxy_ledger(state: &AppState, path: &str) -> Result<JsonValue, CdrError> {
+async fn proxy_ledger(state: &AppState, env_id: Uuid, path: &str) -> Result<JsonValue, CdrError> {
     let http = state
         .ledger_http()
         .ok_or((
@@ -110,8 +110,7 @@ async fn proxy_ledger(state: &AppState, path: &str) -> Result<JsonValue, CdrErro
             }]})),
         ))?
         .clone();
-    let resp = http
-        .get(format!("{}{}", state.ledger_url, path))
+    let resp = arrangement::with_tenant(http.get(format!("{}{}", state.ledger_url, path)), env_id)
         .send()
         .await
         .map_err(|e| {
@@ -148,12 +147,13 @@ async fn banking_read(
     self_path: &str,
     page: &envelope::PageQuery,
 ) -> Result<JsonValue, CdrError> {
-    arrangement::require_active_arrangement(state, headers, arrangement_id, Some(permission))
-        .await
-        .map_err(|(s, m)| cdr_error(s, m))?;
+    let (env_id, _) =
+        arrangement::require_active_arrangement(state, headers, arrangement_id, Some(permission))
+            .await
+            .map_err(|(s, m)| cdr_error(s, m))?;
     let (size, offset) = page.limit_offset();
     let path = format!("{ledger_path}?limit={size}&offset={offset}");
-    let doc = proxy_ledger(state, &path).await?;
+    let doc = proxy_ledger(state, env_id, &path).await?;
     let records = doc
         .get("data")
         .and_then(|d| d.as_array().map(|a| a.len() as i64))
@@ -185,7 +185,10 @@ async fn product_read(
 ) -> Result<JsonValue, CdrError> {
     let (size, offset) = page.limit_offset();
     let path = format!("{ledger_path}?limit={size}&offset={offset}");
-    let doc = proxy_ledger(state, &path).await?;
+    // The PUBLIC reference-data read has no token and no gate, but it still
+    // rides the tenant ingress - the env is on the TLS context.
+    let env_id = arrangement::request_env(headers);
+    let doc = proxy_ledger(state, env_id, &path).await?;
     let records = doc
         .get("data")
         .and_then(|d| d.as_array().map(|a| a.len() as i64))
@@ -207,6 +210,7 @@ async fn product_read(
 /// The Ledger proxy write lane (the payment-instruction path).
 async fn proxy_ledger_post(
     state: &AppState,
+    env_id: Uuid,
     path: &str,
     body: &JsonValue,
 ) -> Result<JsonValue, CdrError> {
@@ -218,21 +222,23 @@ async fn proxy_ledger_post(
             "detail": "ledger proxy transport absent (workload certificate not provisioned)"
         }]})),
     ))?;
-    let resp = http
-        .post(format!("{}{}", state.ledger_url, path))
-        .json(body)
-        .send()
-        .await
-        .map_err(|e| {
-            (
-                StatusCode::BAD_GATEWAY,
-                Json(serde_json::json!({"errors": [{
-                    "code": "urn:au-cds:error:cds-all:Service/Unavailable",
-                    "title": "Bad Gateway",
-                    "detail": format!("ledger proxy: {e}")
-                }]})),
-            )
-        })?;
+    let resp = arrangement::with_tenant(
+        http.post(format!("{}{}", state.ledger_url, path))
+            .json(body),
+        env_id,
+    )
+    .send()
+    .await
+    .map_err(|e| {
+        (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({"errors": [{
+                "code": "urn:au-cds:error:cds-all:Service/Unavailable",
+                "title": "Bad Gateway",
+                "detail": format!("ledger proxy: {e}")
+            }]})),
+        )
+    })?;
     resp.json().await.map_err(|e| {
         (
             StatusCode::BAD_GATEWAY,
@@ -879,7 +885,7 @@ pub async fn post_scheduled_payment(
     Query(q): Query<ArrangementQuery>,
     body: axum::Json<JsonValue>,
 ) -> Result<(StatusCode, Json<JsonValue>), CdrError> {
-    arrangement::require_active_arrangement(
+    let (env_id, _) = arrangement::require_active_arrangement(
         &state,
         &headers,
         q.arrangement_id,
@@ -887,7 +893,7 @@ pub async fn post_scheduled_payment(
     )
     .await
     .map_err(|(s, m)| cdr_error(s, m))?;
-    let doc = proxy_ledger_post(&state, "/v1/payments/scheduled", &body.0).await?;
+    let doc = proxy_ledger_post(&state, env_id, "/v1/payments/scheduled", &body.0).await?;
     let self_url = format!("{}/banking/payments/scheduled", state.provider_prefix);
     Ok((
         StatusCode::CREATED,
@@ -956,9 +962,15 @@ pub async fn get_products(
 ) -> Result<Json<JsonValue>, CdrError> {
     // PUBLIC reference data: no consent, no scope.
     let _ = &q;
-    product_read(&state, &headers, "/v1/products", "/banking/products", &q.page)
-        .await
-        .map(Json)
+    product_read(
+        &state,
+        &headers,
+        "/v1/products",
+        "/banking/products",
+        &q.page,
+    )
+    .await
+    .map(Json)
 }
 
 // ── The common (sector-agnostic) route handlers ───────────────────────

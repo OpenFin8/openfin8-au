@@ -20,11 +20,7 @@
 //! no-consent-no-data gate every adapter shares, with the arrangement as
 //! the join key. Revocation is honored on the very next call.
 
-use axum::{
-    extract::State,
-    http::StatusCode,
-    Json,
-};
+use axum::{extract::State, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use utoipa::ToSchema;
@@ -223,7 +219,6 @@ pub struct ArrangementResponse {
 /// The consent-revocation request body (the ADR-initiated
 /// revocation). The body carries the CDR Arrangement ID + an optional
 
-
 // ── The AppState ───────────────────────────────────────────────────────
 
 /// The AU adapter's application state: the kernel profile + the pool + the
@@ -353,6 +348,35 @@ thread_local! {
 /// Stamp the request-scoped env id (the gate calls this).
 pub fn stamp_env_id(env_id: Uuid) {
     ENV_ID.with(|c| c.set(env_id));
+}
+
+/// The header a service caller uses to name the tenant it is acting for.
+///
+/// The platform tenancy contract: `x-sentin8-env-id` is replaced by the TLS
+/// context middleware from the Host mapping (the platform-plane host maps to
+/// the SYSTEM env), so a caller on a tenant's behalf must name the tenant
+/// explicitly on this header - the same one func, storage, cron and the CLI
+/// lane read.
+pub(crate) const TARGET_ENV_HEADER: &str = "x-sentin8-target-env-id";
+
+/// Pin the tenant onto an outbound ledger request.
+pub(crate) fn with_tenant(
+    builder: reqwest::RequestBuilder,
+    env_id: Uuid,
+) -> reqwest::RequestBuilder {
+    builder.header(TARGET_ENV_HEADER, env_id.to_string())
+}
+
+/// The tenant env of the request: the env the ingress routed it under (the
+/// TLS-injected header), falling back to the env the Shield gate stamped.
+///
+/// The ungated public read paths (the reference-data products) have no token
+/// and therefore no gate, but they still arrive through the tenant ingress -
+/// the env is on the TLS context, never derived from the caller.
+pub fn request_env(headers: &axum::http::HeaderMap) -> Uuid {
+    sentin8::middleware::context::TLSContext::from_headers(headers)
+        .env_id
+        .unwrap_or_else(uuid_env)
 }
 
 /// The request-scoped env id.
@@ -747,8 +771,9 @@ pub async fn require_active_arrangement(
     headers: &axum::http::HeaderMap,
     arrangement_id: Uuid,
     required_permission: Option<&str>,
-) -> Result<Vec<String>, (StatusCode, String)> {
+) -> Result<(Uuid, Vec<String>), (StatusCode, String)> {
     let a = authorize(state, headers, "arrangements:read").await?;
+    let env_id = a.env_id();
     let mut conn = state.pool.begin().await.map_err(|_| db_err())?;
     set_tenant_context(&mut conn, a.env_id()).await;
     let row = sqlx::query(
@@ -794,7 +819,7 @@ pub async fn require_active_arrangement(
             ));
         }
     }
-    Ok(permissions)
+    Ok((env_id, permissions))
 }
 
 /// The reauthorisation expiry sweep (the 90-day rule): arrangements whose
